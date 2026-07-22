@@ -1,0 +1,12 @@
+import React from 'react';
+
+const BalanceCard = () => {
+  return (
+    <div>
+      <h1>BalanceCard</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default BalanceCard;

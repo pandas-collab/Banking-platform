@@ -1,0 +1,12 @@
+import React from 'react';
+
+const RegisterForm = () => {
+  return (
+    <div>
+      <h1>RegisterForm</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default RegisterForm;
