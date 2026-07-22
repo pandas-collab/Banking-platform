@@ -1,0 +1,12 @@
+import React from 'react';
+
+const AccountDetails = () => {
+  return (
+    <div>
+      <h1>AccountDetails</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default AccountDetails;
