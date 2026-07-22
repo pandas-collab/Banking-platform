@@ -1,0 +1,12 @@
+import React from 'react';
+
+const BeneficiaryList = () => {
+  return (
+    <div>
+      <h1>BeneficiaryList</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default BeneficiaryList;

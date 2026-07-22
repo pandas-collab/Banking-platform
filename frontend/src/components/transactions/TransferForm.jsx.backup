@@ -1,0 +1,12 @@
+import React from 'react';
+
+const TransferForm = () => {
+  return (
+    <div>
+      <h1>TransferForm</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default TransferForm;

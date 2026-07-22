@@ -1,0 +1,13 @@
+import React from 'react';
+
+const AppLayout = ({ children }) => {
+  return (
+    <div className="app-layout">
+      <header>Banking App</header>
+      <main>{children}</main>
+      <footer> 2024 Banking App</footer>
+    </div>
+  );
+};
+
+export default AppLayout;
