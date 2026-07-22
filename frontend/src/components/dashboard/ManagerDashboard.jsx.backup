@@ -1,0 +1,12 @@
+import React from 'react';
+
+const ManagerDashboard = () => {
+  return (
+    <div>
+      <h1>ManagerDashboard</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default ManagerDashboard;
