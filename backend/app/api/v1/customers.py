@@ -20,7 +20,6 @@ import logging
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
 def get_current_customer(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -281,8 +280,6 @@ async def delete_kyc_document(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete document"
         )
-
-
 @router.put("/customers/{customer_id}", response_model=CustomerResponse)
 def update_customer(
     customer_id: int,

@@ -1,12 +1,12 @@
 from typing import Optional, List
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
 from app.models.customer import Customer, KYCDocument
 from app.schemas.customer import CustomerUpdateRequest, AddressRequest
 import uuid
 import logging
 
 logger = logging.getLogger(__name__)
+
 
 def get_customer_by_id(db: Session, customer_id: str) -> Optional[Customer]:
     """Get customer by ID"""
@@ -16,6 +16,7 @@ def get_customer_by_id(db: Session, customer_id: str) -> Optional[Customer]:
         logger.error(f"Error fetching customer {customer_id}: {str(e)}")
         return None
 
+
 def get_customer_by_user_id(db: Session, user_id: str) -> Optional[Customer]:
     """Get customer by user ID"""
     try:
@@ -23,6 +24,7 @@ def get_customer_by_user_id(db: Session, user_id: str) -> Optional[Customer]:
     except Exception as e:
         logger.error(f"Error fetching customer by user_id {user_id}: {str(e)}")
         return None
+
 
 def update_customer_profile(
     db: Session,
@@ -58,6 +60,7 @@ def update_customer_profile(
         logger.error(f"Error updating customer profile {customer.id}: {str(e)}")
         return None
 
+
 def create_kyc_document(
     db: Session,
     customer_id: str,
@@ -91,6 +94,7 @@ def create_kyc_document(
         logger.error(f"Error creating KYC document for customer {customer_id}: {str(e)}")
         return None
 
+
 def get_kyc_documents(db: Session, customer_id: str) -> List[KYCDocument]:
     """Get all KYC documents for a customer"""
     try:
@@ -101,6 +105,7 @@ def get_kyc_documents(db: Session, customer_id: str) -> List[KYCDocument]:
         logger.error(f"Error fetching KYC documents for customer {customer_id}: {str(e)}")
         return []
 
+
 def get_kyc_document_by_id(db: Session, document_id: str) -> Optional[KYCDocument]:
     """Get KYC document by ID"""
     try:
@@ -108,6 +113,7 @@ def get_kyc_document_by_id(db: Session, document_id: str) -> Optional[KYCDocumen
     except Exception as e:
         logger.error(f"Error fetching KYC document {document_id}: {str(e)}")
         return None
+
 
 def update_kyc_status(
     db: Session,
@@ -137,6 +143,7 @@ def update_kyc_status(
         logger.error(f"Error updating KYC status for customer {customer.id}: {str(e)}")
         return None
 
+
 def update_kyc_document_status(
     db: Session,
     document: KYCDocument,
@@ -161,6 +168,7 @@ def update_kyc_document_status(
         db.rollback()
         logger.error(f"Error updating KYC document status {document.id}: {str(e)}")
         return None
+
 
 def get_pending_kyc_customers(db: Session, limit: int = 50) -> List[Customer]:
     """Get customers with pending KYC verification"""
