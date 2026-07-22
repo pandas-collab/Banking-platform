@@ -20,9 +20,11 @@ app.add_middleware(
 # Include routers
 app.include_router(customers.router, prefix="/api/v1/customers", tags=["customers"])
 
+
 @app.get("/")
 async def root():
     return {"message": "Banking API is running"}
+
 
 @app.get("/health")
 async def health_check():

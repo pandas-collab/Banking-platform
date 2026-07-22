@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, Text, Date, DateTime, Boolean
 from datetime import datetime
 from app.core.database import Base
 
+
 class Customer(Base):
     __tablename__ = "customers"
 

@@ -10,6 +10,7 @@ active_tokens: Dict[str, Dict[str, Any]] = {}
 
 security = HTTPBearer()
 
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     """
     Create simple access token (mock implementation)
@@ -24,6 +25,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     }
     return token
 
+
 def verify_token(token: str):
     """
     Verify simple token
@@ -37,6 +39,7 @@ def verify_token(token: str):
         return None
 
     return token_data["data"]
+
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -64,11 +67,13 @@ def get_current_user(
     except Exception:
         raise credentials_exception
 
+
 def get_password_hash(password: str) -> str:
     """
     Hash password (mock implementation)
     """
     return f"hashed_{password}"
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """

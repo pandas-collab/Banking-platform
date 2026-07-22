@@ -1,84 +1,120 @@
-"""
-Customer CRUD operations
-"""
-from typing import List, Optional
+"""Customer CRUD operations."""
+from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
-from app.models.customer import Customer
-from app.schemas.customer import CustomerCreate, CustomerUpdate
+from sqlalchemy import and_
+
+from app.crud.base import CRUDBase
+from app.models.customer import Customer, KYCDocument
+from app.schemas.customer import (
+    CustomerCreateRequest, CustomerUpdateRequest
+)
 
 
-def create(db: Session, obj_in: CustomerCreate, user_id: int) -> Customer:
-    """Create a new customer"""
-    db_obj = Customer(
-        user_id=user_id,
-        first_name=obj_in.first_name,
-        last_name=obj_in.last_name,
-        email=obj_in.email,
-        phone=obj_in.phone,
-        address=obj_in.address,
-        city=obj_in.city,
-        state=obj_in.state,
-        postal_code=obj_in.postal_code,
-        country=obj_in.country,
-        date_of_birth=obj_in.date_of_birth,
-        kyc_status="pending"
-    )
-    db.add(db_obj)
-    db.commit()
-    db.refresh(db_obj)
-    return db_obj
+class CRUDCustomer(CRUDBase[Customer, CustomerCreateRequest,
+                             CustomerUpdateRequest]):
+    """Customer CRUD operations."""
 
+    def get_by_user_id(self, db: Session,
+                       user_id: int) -> Optional[Customer]:
+        """Get customer by user ID."""
+        return db.query(self.model).filter(
+            self.model.user_id == user_id
+        ).first()
 
-def get_customer_by_user_id(db: Session, user_id: int) -> Optional[Customer]:
-    """Get customer by user ID"""
-    return db.query(Customer).filter(Customer.user_id == user_id).first()
+    def get_by_phone_number(self, db: Session,
+                            phone_number: str) -> Optional[Customer]:
+        """Get customer by phone number."""
+        return db.query(self.model).filter(
+            self.model.phone_number == phone_number
+        ).first()
 
+    def update_kyc_status(self, db: Session, customer_id: int,
+                          kyc_status: str, kyc_level: int = None,
+                          verification_notes: str = None) -> Customer:
+        """Update customer KYC status."""
+        customer = self.get(db=db, id=customer_id)
+        if customer:
+            customer.kyc_status = kyc_status
+            if kyc_level is not None:
+                customer.kyc_level = kyc_level
+            if verification_notes is not None:
+                customer.verification_notes = verification_notes
 
-def get_customer_by_id(db: Session, customer_id: int) -> Optional[Customer]:
-    """Get customer by customer ID"""
-    return db.query(Customer).filter(Customer.id == customer_id).first()
+            db.commit()
+            db.refresh(customer)
 
+        return customer
 
-def get_customers(db: Session, skip: int = 0, limit: int = 100) -> List[Customer]:
-    """Get all customers"""
-    return db.query(Customer).offset(skip).limit(limit).all()
+    def create_kyc_document(self, db: Session, customer_id: int,
+                            document_type: str, file_name: str,
+                            file_path: str) -> KYCDocument:
+        """Create KYC document record."""
+        document = KYCDocument(
+            customer_id=customer_id,
+            document_type=document_type,
+            file_name=file_name,
+            file_path=file_path,
+            verification_status="pending"
+        )
 
+        db.add(document)
+        db.commit()
+        db.refresh(document)
 
-def update_customer_profile(
-    db: Session, customer_id: int, profile_update: CustomerUpdate
-) -> Customer:
-    """Update customer profile"""
-    customer = get_customer_by_id(db, customer_id)
-    if not customer:
-        raise ValueError("Customer not found")
+        return document
 
-    update_data = profile_update.dict(exclude_unset=True)
-    for field, value in update_data.items():
-        setattr(customer, field, value)
+    def get_kyc_documents(self, db: Session,
+                          customer_id: int) -> List[KYCDocument]:
+        """Get all KYC documents for customer."""
+        return db.query(KYCDocument).filter(
+            KYCDocument.customer_id == customer_id
+        ).order_by(KYCDocument.uploaded_at.desc()).all()
 
-    db.commit()
-    db.refresh(customer)
-    return customer
+    def get_kyc_document(self, db: Session,
+                         document_id: int) -> Optional[KYCDocument]:
+        """Get KYC document by ID."""
+        return db.query(KYCDocument).filter(
+            KYCDocument.id == document_id
+        ).first()
 
+    def update_kyc_document(self, db: Session, document_id: int,
+                            verification_status: str,
+                            rejection_reason: str = None) -> KYCDocument:
+        """Update KYC document verification status."""
+        document = self.get_kyc_document(db=db, document_id=document_id)
+        if document:
+            document.verification_status = verification_status
+            if rejection_reason:
+                document.rejection_reason = rejection_reason
 
-def delete_customer(db: Session, customer_id: int) -> bool:
-    """Delete customer"""
-    customer = get_customer_by_id(db, customer_id)
-    if not customer:
+            db.commit()
+            db.refresh(document)
+
+        return document
+
+    def delete_kyc_document(self, db: Session, document_id: int) -> bool:
+        """Delete KYC document."""
+        document = self.get_kyc_document(db=db, document_id=document_id)
+        if document:
+            db.delete(document)
+            db.commit()
+            return True
         return False
 
-    db.delete(customer)
-    db.commit()
-    return True
+    def get_customers_by_kyc_status(self, db: Session,
+                                    kyc_status: str) -> List[Customer]:
+        """Get customers by KYC status."""
+        return db.query(self.model).filter(
+            self.model.kyc_status == kyc_status
+        ).all()
+
+    def search_customers(self, db: Session, search_term: str,
+                         limit: int = 50) -> List[Customer]:
+        """Search customers by name or phone number."""
+        return db.query(self.model).filter(
+            self.model.full_name.ilike(f"%{search_term}%") |
+            self.model.phone_number.ilike(f"%{search_term}%")
+        ).limit(limit).all()
 
 
-def update_kyc_status(db: Session, customer_id: int, status: str) -> Customer:
-    """Update customer KYC status"""
-    customer = get_customer_by_id(db, customer_id)
-    if not customer:
-        raise ValueError("Customer not found")
-
-    customer.kyc_status = status
-    db.commit()
-    db.refresh(customer)
-    return customer
+customer = CRUDCustomer(Customer)
