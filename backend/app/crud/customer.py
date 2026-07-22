@@ -1,173 +1,84 @@
-from typing import Optional, List
+"""
+Customer CRUD operations
+"""
+from typing import List, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
-from app.models.customer import Customer, KYCDocument
-from app.schemas.customer import CustomerUpdateRequest, AddressRequest
-import uuid
-import logging
+from app.models.customer import Customer
+from app.schemas.customer import CustomerCreate, CustomerUpdate
 
-logger = logging.getLogger(__name__)
 
-def get_customer_by_id(db: Session, customer_id: str) -> Optional[Customer]:
-    """Get customer by ID"""
-    try:
-        return db.query(Customer).filter(Customer.id == customer_id).first()
-    except Exception as e:
-        logger.error(f"Error fetching customer {customer_id}: {str(e)}")
-        return None
+def create(db: Session, obj_in: CustomerCreate, user_id: int) -> Customer:
+    """Create a new customer"""
+    db_obj = Customer(
+        user_id=user_id,
+        first_name=obj_in.first_name,
+        last_name=obj_in.last_name,
+        email=obj_in.email,
+        phone=obj_in.phone,
+        address=obj_in.address,
+        city=obj_in.city,
+        state=obj_in.state,
+        postal_code=obj_in.postal_code,
+        country=obj_in.country,
+        date_of_birth=obj_in.date_of_birth,
+        kyc_status="pending"
+    )
+    db.add(db_obj)
+    db.commit()
+    db.refresh(db_obj)
+    return db_obj
 
-def get_customer_by_user_id(db: Session, user_id: str) -> Optional[Customer]:
+
+def get_customer_by_user_id(db: Session, user_id: int) -> Optional[Customer]:
     """Get customer by user ID"""
-    try:
-        return db.query(Customer).filter(Customer.user_id == user_id).first()
-    except Exception as e:
-        logger.error(f"Error fetching customer by user_id {user_id}: {str(e)}")
-        return None
+    return db.query(Customer).filter(Customer.user_id == user_id).first()
+
+
+def get_customer_by_id(db: Session, customer_id: int) -> Optional[Customer]:
+    """Get customer by customer ID"""
+    return db.query(Customer).filter(Customer.id == customer_id).first()
+
+
+def get_customers(db: Session, skip: int = 0, limit: int = 100) -> List[Customer]:
+    """Get all customers"""
+    return db.query(Customer).offset(skip).limit(limit).all()
+
 
 def update_customer_profile(
-    db: Session,
-    customer: Customer,
-    customer_update: CustomerUpdateRequest
-) -> Optional[Customer]:
-    """Update customer profile information"""
-    try:
-        update_data = customer_update.dict(exclude_unset=True)
+    db: Session, customer_id: int, profile_update: CustomerUpdate
+) -> Customer:
+    """Update customer profile"""
+    customer = get_customer_by_id(db, customer_id)
+    if not customer:
+        raise ValueError("Customer not found")
 
-        # Handle address update separately
-        address_data = update_data.pop('address', None)
+    update_data = profile_update.dict(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(customer, field, value)
 
-        # Update basic customer fields
-        for field, value in update_data.items():
-            if hasattr(customer, field):
-                setattr(customer, field, value)
+    db.commit()
+    db.refresh(customer)
+    return customer
 
-        # Update address if provided
-        if address_data:
-            for field, value in address_data.items():
-                setattr(customer, field, value)
 
-        customer.updated_at = db.execute("SELECT NOW()").scalar()
-        db.commit()
-        db.refresh(customer)
+def delete_customer(db: Session, customer_id: int) -> bool:
+    """Delete customer"""
+    customer = get_customer_by_id(db, customer_id)
+    if not customer:
+        return False
 
-        logger.info(f"Customer profile updated successfully: {customer.id}")
-        return customer
+    db.delete(customer)
+    db.commit()
+    return True
 
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error updating customer profile {customer.id}: {str(e)}")
-        return None
 
-def create_kyc_document(
-    db: Session,
-    customer_id: str,
-    document_type: str,
-    filename: str,
-    file_path: str,
-    file_size: int
-) -> Optional[KYCDocument]:
-    """Create a new KYC document record"""
-    try:
-        document = KYCDocument(
-            id=str(uuid.uuid4()),
-            customer_id=customer_id,
-            document_type=document_type,
-            filename=filename,
-            file_path=file_path,
-            file_size=file_size,
-            status="PENDING",
-            uploaded_at=db.execute("SELECT NOW()").scalar()
-        )
-
-        db.add(document)
-        db.commit()
-        db.refresh(document)
-
-        logger.info(f"KYC document created: {document.id} for customer {customer_id}")
-        return document
-
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error creating KYC document for customer {customer_id}: {str(e)}")
-        return None
-
-def get_kyc_documents(db: Session, customer_id: str) -> List[KYCDocument]:
-    """Get all KYC documents for a customer"""
-    try:
-        return db.query(KYCDocument).filter(
-            KYCDocument.customer_id == customer_id
-        ).order_by(KYCDocument.uploaded_at.desc()).all()
-    except Exception as e:
-        logger.error(f"Error fetching KYC documents for customer {customer_id}: {str(e)}")
-        return []
-
-def get_kyc_document_by_id(db: Session, document_id: str) -> Optional[KYCDocument]:
-    """Get KYC document by ID"""
-    try:
-        return db.query(KYCDocument).filter(KYCDocument.id == document_id).first()
-    except Exception as e:
-        logger.error(f"Error fetching KYC document {document_id}: {str(e)}")
-        return None
-
-def update_kyc_status(
-    db: Session,
-    customer: Customer,
-    status: str,
-    verification_notes: Optional[str] = None
-) -> Optional[Customer]:
+def update_kyc_status(db: Session, customer_id: int, status: str) -> Customer:
     """Update customer KYC status"""
-    try:
-        customer.kyc_status = status
-        customer.updated_at = db.execute("SELECT NOW()").scalar()
+    customer = get_customer_by_id(db, customer_id)
+    if not customer:
+        raise ValueError("Customer not found")
 
-        if status == "APPROVED":
-            customer.kyc_verified_at = db.execute("SELECT NOW()").scalar()
-
-        if verification_notes:
-            customer.kyc_notes = verification_notes
-
-        db.commit()
-        db.refresh(customer)
-
-        logger.info(f"KYC status updated for customer {customer.id}: {status}")
-        return customer
-
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error updating KYC status for customer {customer.id}: {str(e)}")
-        return None
-
-def update_kyc_document_status(
-    db: Session,
-    document: KYCDocument,
-    status: str,
-    verification_notes: Optional[str] = None
-) -> Optional[KYCDocument]:
-    """Update KYC document status"""
-    try:
-        document.status = status
-        document.verified_at = db.execute("SELECT NOW()").scalar()
-
-        if verification_notes:
-            document.verification_notes = verification_notes
-
-        db.commit()
-        db.refresh(document)
-
-        logger.info(f"KYC document status updated: {document.id} -> {status}")
-        return document
-
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Error updating KYC document status {document.id}: {str(e)}")
-        return None
-
-def get_pending_kyc_customers(db: Session, limit: int = 50) -> List[Customer]:
-    """Get customers with pending KYC verification"""
-    try:
-        return db.query(Customer).filter(
-            Customer.kyc_status.in_(["PENDING", "UNDER_REVIEW"])
-        ).limit(limit).all()
-    except Exception as e:
-        logger.error(f"Error fetching pending KYC customers: {str(e)}")
-        return []
+    customer.kyc_status = status
+    db.commit()
+    db.refresh(customer)
+    return customer

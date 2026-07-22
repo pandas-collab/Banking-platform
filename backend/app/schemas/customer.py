@@ -1,86 +1,74 @@
-from typing import Optional, List
+"""
+Customer Pydantic schemas
+"""
+from typing import Optional, List, Dict, Any
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, validator
 
-class CustomerCreate(BaseModel):
-    """Schema for creating a new customer"""
-    first_name: str
-    last_name: str
-    email: str
-    phone: str
-    date_of_birth: str
-    address: str
-    city: str
-    state: str
-    postal_code: str
-    country: str = "US"
-    
-    class Config:
-        schema_extra = {
-            "example": {
-                "first_name": "John",
-                "last_name": "Doe",
-                "email": "john.doe@example.com",
-                "phone": "+1234567890",
-                "date_of_birth": "1990-01-01",
-                "address": "123 Main St",
-                "city": "Anytown",
-                "state": "CA",
-                "postal_code": "12345",
-                "country": "US"
-            }
-        }
 
-class AddressBase(BaseModel):
-    street: str = Field(..., min_length=1, max_length=200)
-    city: str = Field(..., min_length=1, max_length=100)
-    state: str = Field(..., min_length=1, max_length=100)
-    postal_code: str = Field(..., min_length=1, max_length=20)
-    country: str = Field(..., min_length=1, max_length=100)
-
-class AddressRequest(AddressBase):
-    pass
-
-class AddressResponse(AddressBase):
-    pass
-
-class CustomerUpdateRequest(BaseModel):
-    first_name: Optional[str] = Field(None, min_length=1, max_length=100)
-    last_name: Optional[str] = Field(None, min_length=1, max_length=100)
-    phone: Optional[str] = Field(None, min_length=10, max_length=20)
-    address: Optional[AddressRequest] = None
-
-class CustomerResponse(BaseModel):
-    customer_id: str
+class CustomerBase(BaseModel):
+    """Base customer schema"""
     first_name: str
     last_name: str
     email: EmailStr
-    phone: Optional[str]
-    address: Optional[AddressResponse]
+    phone: str
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    postal_code: Optional[str] = None
+    country: Optional[str] = None
+    date_of_birth: Optional[datetime] = None
+
+
+class CustomerCreate(CustomerBase):
+    """Customer creation schema"""
+    pass
+
+
+class CustomerUpdate(BaseModel):
+    """Customer update schema"""
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    postal_code: Optional[str] = None
+    country: Optional[str] = None
+
+
+class CustomerResponse(CustomerBase):
+    """Customer response schema"""
+    id: int
+    user_id: int
     kyc_status: str
+    created_at: datetime
+    updated_at: datetime
 
     class Config:
         from_attributes = True
 
-class KYCDocumentUpload(BaseModel):
-    document_type: str = Field(..., regex="^(identity|address|income|employment)$")
 
-class DocumentResponse(BaseModel):
-    document_id: str
+class KYCDocumentBase(BaseModel):
+    """Base KYC document schema"""
     document_type: str
-    filename: str
     status: str
-    uploaded_at: datetime
-    verification_notes: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+
+class KYCDocumentResponse(KYCDocumentBase):
+    """KYC document response schema"""
+    document_id: str
+    customer_id: int
+    file_path: str
+    uploaded_at: datetime
+    processed_at: Optional[datetime] = None
+    extracted_data: Optional[Dict[str, Any]] = None
+
 
 class KYCStatusResponse(BaseModel):
+    """KYC status response schema"""
+    customer_id: int
     status: str
-    documents: List[DocumentResponse]
+    documents: List[KYCDocumentResponse]
     verification_date: Optional[datetime] = None
-    verification_notes: Optional[str] = None
-
-    class Config:
-        from_attributes = True
+    remarks: Optional[str] = None
