@@ -1,0 +1,2 @@
+# Main requirements - install backend requirements
+-r backend/requirements.txt
