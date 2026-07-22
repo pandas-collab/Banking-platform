@@ -1,0 +1,12 @@
+import React from 'react';
+
+const MiniStatement = () => {
+  return (
+    <div>
+      <h1>MiniStatement</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default MiniStatement;

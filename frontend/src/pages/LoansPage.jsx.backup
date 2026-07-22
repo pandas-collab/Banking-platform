@@ -1,0 +1,12 @@
+import React from 'react';
+
+const LoansPage = () => {
+  return (
+    <div>
+      <h1>LoansPage</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default LoansPage;
