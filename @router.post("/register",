@@ -1,0 +1,164 @@
+response_model=RegisterResponse,
+             status_code=status.HTTP_201_CREATED,
+             summary="Register a new user")
+async def register(
+    request_data: RegisterRequest,
+    db: Session = Depends(get_db),
+    background_tasks: BackgroundTasks = BackgroundTasks()
+):
+    """
+    Register a new user account with email verification.
+    
+    - **email**: Valid email address (will be used as username)
+    - **password**: Strong password meeting security requirements
+    - **first_name**: User's first name
+    - **last_name**: User's last name
+    - **phone_number**: Valid phone number with country code
+    - **date_of_birth**: Date of birth (must be 18+ years old)
+    
+    Returns user details and requires email verification to activate account.
+    """
+    try:
+        # Validate input data
+        if not validate_email(request_data.email):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid email format"
+            )
+        
+        if not validate_password_strength(request_data.password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password does not meet security requirements"
+            )
+        
+        if not validate_phone_number(request_data.phone_number):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid phone number format"
+            )
+        
+        # Check minimum age requirement
+        if not validate_minimum_age(request_data.date_of_birth, min_age=18):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Must be at least 18 years old to register"
+            )
+        
+        # Check if user already exists
+        existing_user = crud.user.get_by_email(db, email=request_data.email)
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email already registered"
+            )
+        
+        existing_phone = crud.user.get_by_phone(db, phone=request_data.phone_number)
+        if existing_phone:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phone number already registered"
+            )
+        
+        # Create user
+        user_data = UserCreate(
+            email=request_data.email.lower().strip(),
+            password=request_data.password,
+            first_name=request_data.first_name.strip(),
+            last_name=request_data.last_name.strip(),
+            phone_number=request_data.phone_number,
+            date_of_birth=request_data.date_of_birth,
+            is_active=False,  # Requires email verification
+            is_verified=False
+        )
+        
+        # Create user in database
+        user = crud.user.create(db=db, obj_in=user_data)
+        
+        # Generate email verification token
+        verification_token = auth_service.create_email_verification_token(user.email)
+        
+        # Store verification token
+        crud.user.update_verification_token(db=db, user_id=user.id, token=verification_token)
+        
+        # Create initial customer profile
+        customer_data = CustomerCreate(
+            user_id=user.id,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            phone_number=user.phone_number,
+            date_of_birth=user.date_of_birth,
+            kyc_status="PENDING"
+        )
+        
+        customer = crud.customer.create(db=db, obj_in=customer_data)
+        
+        # Send verification email
+        background_tasks.add_task(
+            send_verification_email,
+            user.email,
+            user.first_name,
+            verification_token
+        )
+        
+        # Send welcome SMS
+        background_tasks.add_task(
+            send_welcome_sms,
+            user.phone_number,
+            user.first_name
+        )
+        
+        # Log registration event
+        audit_log_data = AuditLogCreate(
+            user_id=user.id,
+            action="USER_REGISTER",
+            resource_type="USER",
+            resource_id=str(user.id),
+            ip_address=get_client_ip(request),
+            user_agent=request.headers.get("user-agent", ""),
+            details={
+                "email": user.email,
+                "registration_method": "web"
+            }
+        )
+        
+        crud.audit_log.create(db=db, obj_in=audit_log_data)
+        
+        # Prepare response
+        response_data = RegisterResponse(
+            id=user.id,
+            email=user.email,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            phone_number=user.phone_number,
+            is_active=user.is_active,
+            is_verified=user.is_verified,
+            customer_id=customer.id,
+            message="Registration successful. Please check your email to verify your account.",
+            verification_required=True
+        )
+        
+        return response_data
+        
+    except HTTPException:
+        raise
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(e)
+        )
+    except IntegrityError as e:
+        db.rollback()
+        logger.error(f"Database integrity error during registration: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Registration failed due to data conflict"
+        )
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Unexpected error during registration: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Registration failed due to internal error"
+        )

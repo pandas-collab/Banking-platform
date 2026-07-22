@@ -1,0 +1,449 @@
+if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (adminRequired && !user.is_admin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return children;
+};
+
+// Public Route Component (redirect if authenticated)
+const PublicRoute = ({ children }) => {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return children;
+};
+
+// Main Layout Component
+const MainLayout = ({ children }) => {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { user } = useAuth();
+
+  const handleSidebarToggle = () => {
+    setSidebarOpen(!sidebarOpen);
+  };
+
+  return (
+    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+      <Header onMenuClick={handleSidebarToggle} />
+      <Sidebar 
+        open={sidebarOpen} 
+        onClose={() => setSidebarOpen(false)}
+        userRole={user?.is_admin ? 'admin' : 'user'}
+      />
+      <Box
+        component="main"
+        sx={{
+          flexGrow: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          marginTop: '64px', // Account for header height
+          padding: 2,
+        }}
+      >
+        <Box sx={{ flexGrow: 1 }}>
+          {children}
+        </Box>
+        <Footer />
+      </Box>
+    </Box>
+  );
+};
+
+// Auth Layout Component
+const AuthLayout = ({ children }) => {
+  return (
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'background.default',
+        padding: 2,
+      }}
+    >
+      <Box
+        sx={{
+          width: '100%',
+          maxWidth: 400,
+        }}
+      >
+        {children}
+      </Box>
+    </Box>
+  );
+};
+
+// App Component
+function App() {
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  useEffect(() => {
+    // Initialize app
+    const initializeApp = async () => {
+      try {
+        // Any app initialization logic here
+        await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate initialization
+        setIsInitialized(true);
+      } catch (error) {
+        console.error('App initialization error:', error);
+        setIsInitialized(true); // Still initialize to show error state
+      }
+    };
+
+    initializeApp();
+  }, []);
+
+  if (!isInitialized) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
+          <CircularProgress size={60} />
+        </Box>
+      </ThemeProvider>
+    );
+  }
+
+  return (
+    <ErrorBoundary>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <NotificationProvider>
+          <AuthProvider>
+            <Router>
+              <Routes>
+                {/* Public Routes */}
+                <Route
+                  path="/login"
+                  element={
+                    <PublicRoute>
+                      <AuthLayout>
+                        <LoginForm />
+                      </AuthLayout>
+                    </PublicRoute>
+                  }
+                />
+                <Route
+                  path="/register"
+                  element={
+                    <PublicRoute>
+                      <AuthLayout>
+                        <RegisterForm />
+                      </AuthLayout>
+                    </PublicRoute>
+                  }
+                />
+                <Route
+                  path="/forgot-password"
+                  element={
+                    <PublicRoute>
+                      <AuthLayout>
+                        <ForgotPasswordForm />
+                      </AuthLayout>
+                    </PublicRoute>
+                  }
+                />
+                <Route
+                  path="/verify-email"
+                  element={
+                    <AuthLayout>
+                      <EmailVerification />
+                    </AuthLayout>
+                  }
+                />
+
+                {/* Protected Routes */}
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <Dashboard />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Account Routes */}
+                <Route
+                  path="/accounts"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <AccountList />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/accounts/create"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <CreateAccount />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/accounts/:id"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <AccountDetails />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Card Routes */}
+                <Route
+                  path="/cards"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <CardList />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/cards/request"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <RequestCard />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/cards/:id"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <CardDetails />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/cards/:id/block"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <BlockCard />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Transaction Routes */}
+                <Route
+                  path="/transactions"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <TransactionHistory />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/transactions/:id"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <TransactionDetails />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/transfer"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <TransferFunds />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Beneficiary Routes */}
+                <Route
+                  path="/beneficiaries"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <BeneficiaryList />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/beneficiaries/add"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <AddBeneficiary />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/beneficiaries/:id"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <BeneficiaryDetails />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Loan Routes */}
+                <Route
+                  path="/loans"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <LoanList />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/loans/apply"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <LoanApplication />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/loans/calculator"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <LoanCalculator />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/loans/:id"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <LoanDetails />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Notification Routes */}
+                <Route
+                  path="/notifications"
+                  element={
+                    <ProtectedRoute>
+                      <MainLayout>
+                        <NotificationList />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Admin Routes */}
+                <Route
+                  path="/admin/users"
+                  element={
+                    <ProtectedRoute adminRequired={true}>
+                      <MainLayout>
+                        <UserManagement />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/audit-logs"
+                  element={
+                    <ProtectedRoute adminRequired={true}>
+                      <MainLayout>
+                        <AuditLogs />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/kyc-approvals"
+                  element={
+                    <ProtectedRoute adminRequired={true}>
+                      <MainLayout>
+                        <KYCApproval />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/loan-approvals"
+                  element={
+                    <ProtectedRoute adminRequired={true}>
+                      <MainLayout>
+                        <LoanApproval />
+                      </MainLayout>
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Default Route */}
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                
+                {/* 404 Route */}
+                <Route 
+                  path="*" 
+                  element={
+                    <AuthLayout>
+                      <Box textAlign="center">
+                        <h1>404 - Page Not Found</h1>
+                        <p>The page you're looking for doesn't exist.</p>
+                      </Box>
+                    </AuthLayout>
+                  } 
+                />
+              </Routes>
+            </Router>
+          </AuthProvider>
+        </NotificationProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default App;

@@ -1,0 +1,436 @@
+if (value) params.append(key, value);
+      });
+
+      const response = await api.get(`/admin/loans?${params.toString()}`);
+      setLoans(response.data.loans || []);
+    } catch (error) {
+      console.error('Error fetching loans:', error);
+      message.error('Failed to fetch loan applications');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleViewDetails = (loan) => {
+    setSelectedLoan(loan);
+    setDetailsModal(true);
+  };
+
+  const handleApprovalAction = (loan, action) => {
+    setSelectedLoan(loan);
+    form.setFieldsValue({
+      action,
+      loanId: loan.id,
+      approvedAmount: loan.requestedAmount,
+      interestRate: loan.proposedInterestRate || 12.5,
+      termMonths: loan.requestedTermMonths,
+      comments: ''
+    });
+    setApprovalModal(true);
+  };
+
+  const submitApprovalDecision = async (values) => {
+    try {
+      const payload = {
+        loanId: selectedLoan.id,
+        action: values.action,
+        comments: values.comments,
+        ...(values.action === 'approve' && {
+          approvedAmount: parseFloat(values.approvedAmount),
+          interestRate: parseFloat(values.interestRate),
+          termMonths: parseInt(values.termMonths),
+          disbursementDate: values.disbursementDate?.format('YYYY-MM-DD')
+        })
+      };
+
+      await api.post('/admin/loans/decision', payload);
+      
+      message.success(`Loan ${values.action === 'approve' ? 'approved' : 'rejected'} successfully`);
+      setApprovalModal(false);
+      form.resetFields();
+      setSelectedLoan(null);
+      fetchLoans();
+    } catch (error) {
+      console.error('Error processing loan decision:', error);
+      message.error('Failed to process loan decision');
+    }
+  };
+
+  const calculateMonthlyPayment = (amount, rate, months) => {
+    if (!amount || !rate || !months) return 0;
+    const monthlyRate = rate / 100 / 12;
+    const payment = (amount * monthlyRate * Math.pow(1 + monthlyRate, months)) / 
+                   (Math.pow(1 + monthlyRate, months) - 1);
+    return payment;
+  };
+
+  const columns = [
+    {
+      title: 'Application ID',
+      dataIndex: 'applicationNumber',
+      key: 'applicationNumber',
+      render: (text) => <span style={{ fontFamily: 'monospace' }}>{text}</span>
+    },
+    {
+      title: 'Customer',
+      key: 'customer',
+      render: (_, record) => (
+        <div>
+          <div style={{ fontWeight: 500 }}>{record.customer?.fullName}</div>
+          <div style={{ fontSize: '12px', color: '#666' }}>{record.customer?.email}</div>
+        </div>
+      )
+    },
+    {
+      title: 'Loan Type',
+      dataIndex: 'loanType',
+      key: 'loanType',
+      render: (type) => loanTypes[type] || type
+    },
+    {
+      title: 'Requested Amount',
+      dataIndex: 'requestedAmount',
+      key: 'requestedAmount',
+      render: (amount) => formatCurrency(amount),
+      sorter: (a, b) => a.requestedAmount - b.requestedAmount
+    },
+    {
+      title: 'Term',
+      dataIndex: 'requestedTermMonths',
+      key: 'requestedTermMonths',
+      render: (months) => `${months} months`
+    },
+    {
+      title: 'Credit Score',
+      dataIndex: 'creditScore',
+      key: 'creditScore',
+      render: (score) => (
+        <Badge 
+          color={score >= 700 ? 'green' : score >= 600 ? 'orange' : 'red'}
+          text={score || 'N/A'}
+        />
+      )
+    },
+    {
+      title: 'Status',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status) => (
+        <Badge 
+          color={loanStatuses[status]?.color || 'default'}
+          text={loanStatuses[status]?.text || status}
+        />
+      )
+    },
+    {
+      title: 'Applied Date',
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      render: (date) => formatDate(date),
+      sorter: (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      render: (_, record) => (
+        <Space>
+          <Button
+            type="text"
+            icon={<EyeOutlined />}
+            onClick={() => handleViewDetails(record)}
+          >
+            View
+          </Button>
+          {record.status === 'pending' && (
+            <>
+              <Button
+                type="text"
+                icon={<CheckOutlined />}
+                style={{ color: '#52c41a' }}
+                onClick={() => handleApprovalAction(record, 'approve')}
+              >
+                Approve
+              </Button>
+              <Popconfirm
+                title="Are you sure you want to reject this loan?"
+                onConfirm={() => handleApprovalAction(record, 'reject')}
+              >
+                <Button
+                  type="text"
+                  icon={<CloseOutlined />}
+                  danger
+                >
+                  Reject
+                </Button>
+              </Popconfirm>
+            </>
+          )}
+        </Space>
+      )
+    }
+  ];
+
+  return (
+    <div style={{ padding: '24px' }}>
+      <Row gutter={[16, 16]} style={{ marginBottom: '24px' }}>
+        <Col span={24}>
+          <Card>
+            <Row gutter={[16, 16]} align="middle">
+              <Col xs={24} sm={6}>
+                <Select
+                  placeholder="Filter by Status"
+                  value={filters.status}
+                  onChange={(value) => setFilters(prev => ({ ...prev, status: value }))}
+                  style={{ width: '100%' }}
+                >
+                  <Option value="">All Statuses</Option>
+                  <Option value="pending">Pending Review</Option>
+                  <Option value="approved">Approved</Option>
+                  <Option value="rejected">Rejected</Option>
+                  <Option value="disbursed">Disbursed</Option>
+                </Select>
+              </Col>
+              <Col xs={24} sm={6}>
+                <Select
+                  placeholder="Filter by Type"
+                  value={filters.loanType}
+                  onChange={(value) => setFilters(prev => ({ ...prev, loanType: value }))}
+                  style={{ width: '100%' }}
+                >
+                  <Option value="">All Types</Option>
+                  {Object.entries(loanTypes).map(([key, label]) => (
+                    <Option key={key} value={key}>{label}</Option>
+                  ))}
+                </Select>
+              </Col>
+              <Col xs={24} sm={6}>
+                <Input
+                  placeholder="Min Amount"
+                  value={filters.minAmount}
+                  onChange={(e) => setFilters(prev => ({ ...prev, minAmount: e.target.value }))}
+                />
+              </Col>
+              <Col xs={24} sm={6}>
+                <Input
+                  placeholder="Max Amount"
+                  value={filters.maxAmount}
+                  onChange={(e) => setFilters(prev => ({ ...prev, maxAmount: e.target.value }))}
+                />
+              </Col>
+            </Row>
+          </Card>
+        </Col>
+      </Row>
+
+      <Card title="Loan Applications">
+        <Table
+          columns={columns}
+          dataSource={loans}
+          loading={loading}
+          rowKey="id"
+          pagination={{
+            pageSize: 10,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total) => `Total ${total} applications`
+          }}
+        />
+      </Card>
+
+      {/* Loan Details Modal */}
+      <Modal
+        title="Loan Application Details"
+        open={detailsModal}
+        onCancel={() => setDetailsModal(false)}
+        footer={null}
+        width={800}
+      >
+        {selectedLoan && (
+          <div>
+            <Row gutter={[16, 16]}>
+              <Col span={12}>
+                <Card size="small" title="Application Info">
+                  <p><strong>Application ID:</strong> {selectedLoan.applicationNumber}</p>
+                  <p><strong>Type:</strong> {loanTypes[selectedLoan.loanType]}</p>
+                  <p><strong>Status:</strong> 
+                    <Badge 
+                      color={loanStatuses[selectedLoan.status]?.color}
+                      text={loanStatuses[selectedLoan.status]?.text}
+                      style={{ marginLeft: '8px' }}
+                    />
+                  </p>
+                  <p><strong>Applied:</strong> {formatDate(selectedLoan.createdAt)}</p>
+                </Card>
+              </Col>
+              <Col span={12}>
+                <Card size="small" title="Customer Info">
+                  <p><strong>Name:</strong> {selectedLoan.customer?.fullName}</p>
+                  <p><strong>Email:</strong> {selectedLoan.customer?.email}</p>
+                  <p><strong>Phone:</strong> {selectedLoan.customer?.phoneNumber}</p>
+                  <p><strong>Credit Score:</strong> {selectedLoan.creditScore || 'N/A'}</p>
+                </Card>
+              </Col>
+              <Col span={12}>
+                <Card size="small" title="Loan Details">
+                  <p><strong>Requested Amount:</strong> {formatCurrency(selectedLoan.requestedAmount)}</p>
+                  <p><strong>Term:</strong> {selectedLoan.requestedTermMonths} months</p>
+                  <p><strong>Purpose:</strong> {selectedLoan.purpose}</p>
+                  <p><strong>Monthly Income:</strong> {formatCurrency(selectedLoan.monthlyIncome)}</p>
+                </Card>
+              </Col>
+              <Col span={12}>
+                <Card size="small" title="Documents">
+                  {selectedLoan.documents?.map((doc, index) => (
+                    <p key={index}>
+                      <FileTextOutlined /> {doc.type}: 
+                      <a href={doc.url} target="_blank" rel="noopener noreferrer" style={{ marginLeft: '8px' }}>
+                        View Document
+                      </a>
+                    </p>
+                  )) || <p>No documents uploaded</p>}
+                </Card>
+              </Col>
+              {selectedLoan.comments && (
+                <Col span={24}>
+                  <Card size="small" title="Comments">
+                    <p>{selectedLoan.comments}</p>
+                  </Card>
+                </Col>
+              )}
+            </Row>
+          </div>
+        )}
+      </Modal>
+
+      {/* Approval/Rejection Modal */}
+      <Modal
+        title={`${form.getFieldValue('action') === 'approve' ? 'Approve' : 'Reject'} Loan Application`}
+        open={approvalModal}
+        onCancel={() => {
+          setApprovalModal(false);
+          form.resetFields();
+          setSelectedLoan(null);
+        }}
+        onOk={() => form.submit()}
+        okText={form.getFieldValue('action') === 'approve' ? 'Approve Loan' : 'Reject Loan'}
+        okButtonProps={{ 
+          danger: form.getFieldValue('action') === 'reject',
+          type: form.getFieldValue('action') === 'approve' ? 'primary' : 'default'
+        }}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={submitApprovalDecision}
+        >
+          <Form.Item name="action" style={{ display: 'none' }}>
+            <Input />
+          </Form.Item>
+          
+          <Form.Item name="loanId" style={{ display: 'none' }}>
+            <Input />
+          </Form.Item>
+
+          {form.getFieldValue('action') === 'approve' && (
+            <>
+              <Form.Item
+                name="approvedAmount"
+                label="Approved Amount"
+                rules={[
+                  { required: true, message: 'Please enter approved amount' },
+                  { type: 'number', min: 1000, message: 'Minimum amount is $1,000' }
+                ]}
+              >
+                <Input 
+                  prefix={<DollarOutlined />}
+                  type="number"
+                  placeholder="Enter approved amount"
+                />
+              </Form.Item>
+
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item
+                    name="interestRate"
+                    label="Interest Rate (%)"
+                    rules={[
+                      { required: true, message: 'Please enter interest rate' },
+                      { type: 'number', min: 1, max: 30, message: 'Rate must be between 1% and 30%' }
+                    ]}
+                  >
+                    <Input 
+                      type="number" 
+                      step="0.1"
+                      placeholder="12.5"
+                      suffix="%"
+                    />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="termMonths"
+                    label="Term (Months)"
+                    rules={[
+                      { required: true, message: 'Please enter loan term' },
+                      { type: 'number', min: 6, max: 360, message: 'Term must be between 6 and 360 months' }
+                    ]}
+                  >
+                    <Input 
+                      type="number"
+                      placeholder="36"
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              <Form.Item
+                name="disbursementDate"
+                label="Disbursement Date"
+                rules={[{ required: true, message: 'Please select disbursement date' }]}
+              >
+                <DatePicker 
+                  style={{ width: '100%' }}
+                  disabledDate={(current) => current && current.valueOf() < Date.now() - 86400000}
+                />
+              </Form.Item>
+
+              <Form.Item shouldUpdate={(prevValues, currentValues) => 
+                prevValues.approvedAmount !== currentValues.approvedAmount ||
+                prevValues.interestRate !== currentValues.interestRate ||
+                prevValues.termMonths !== currentValues.termMonths
+              }>
+                {({ getFieldValue }) => {
+                  const amount = getFieldValue('approvedAmount');
+                  const rate = getFieldValue('interestRate');
+                  const months = getFieldValue('termMonths');
+                  const monthlyPayment = calculateMonthlyPayment(amount, rate, months);
+
+                  return monthlyPayment > 0 && (
+                    <Card size="small" style={{ backgroundColor: '#f6ffed' }}>
+                      <p><strong>Monthly Payment:</strong> {formatCurrency(monthlyPayment)}</p>
+                      <p><strong>Total Amount:</strong> {formatCurrency(monthlyPayment * months)}</p>
+                      <p><strong>Total Interest:</strong> {formatCurrency((monthlyPayment * months) - amount)}</p>
+                    </Card>
+                  );
+                }}
+              </Form.Item>
+            </>
+          )}
+
+          <Form.Item
+            name="comments"
+            label="Comments"
+            rules={[{ required: true, message: 'Please provide comments for your decision' }]}
+          >
+            <TextArea
+              rows={4}
+              placeholder={`Enter ${form.getFieldValue('action') === 'approve' ? 'approval' : 'rejection'} comments...`}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  );
+};
+
+export default LoanApproval;

@@ -1,0 +1,506 @@
+case 'approved':
+        return 'success';
+      case 'rejected':
+        return 'error';
+      case 'under_review':
+        return 'warning';
+      case 'pending':
+        return 'info';
+      default:
+        return 'default';
+    }
+  };
+
+  // Get risk level color
+  const getRiskLevelColor = (riskLevel) => {
+    switch (riskLevel) {
+      case 'low':
+        return 'success';
+      case 'medium':
+        return 'warning';
+      case 'high':
+        return 'error';
+      default:
+        return 'default';
+    }
+  };
+
+  // Handle view application
+  const handleViewApplication = (application) => {
+    setSelectedApplication(application);
+    setViewDialogOpen(true);
+  };
+
+  // Handle action (approve/reject)
+  const handleAction = (application, type) => {
+    setSelectedApplication(application);
+    setActionType(type);
+    setComments('');
+    setActionDialogOpen(true);
+  };
+
+  // Submit action
+  const submitAction = async () => {
+    try {
+      setLoading(true);
+      
+      const payload = {
+        application_id: selectedApplication.id,
+        action: actionType,
+        comments: comments.trim()
+      };
+
+      await api.post('/admin/kyc-applications/review', payload);
+      
+      setSuccess(`KYC application ${actionType}d successfully`);
+      setActionDialogOpen(false);
+      setSelectedApplication(null);
+      setComments('');
+      fetchKycApplications();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to process KYC action');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Download document
+  const downloadDocument = async (documentId, filename) => {
+    try {
+      const response = await api.get(`/admin/kyc-documents/${documentId}/download`, {
+        responseType: 'blob'
+      });
+      
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError('Failed to download document');
+    }
+  };
+
+  // Get applications count by status
+  const getApplicationsCount = (status) => {
+    if (status === 'all') return kycApplications.length;
+    return kycApplications.filter(app => app.status === status).length;
+  };
+
+  return (
+    <Box sx={{ p: 3 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+        <Typography variant="h4" component="h1">
+          KYC Approval Management
+        </Typography>
+        <Button
+          variant="outlined"
+          startIcon={<RefreshIcon />}
+          onClick={fetchKycApplications}
+          disabled={loading}
+        >
+          Refresh
+        </Button>
+      </Box>
+
+      {/* Status Tabs */}
+      <Paper sx={{ mb: 3 }}>
+        <Tabs value={tabValue} onChange={handleTabChange} sx={{ px: 2 }}>
+          <Tab
+            label={
+              <Badge badgeContent={getApplicationsCount('all')} color="primary">
+                All Applications
+              </Badge>
+            }
+          />
+          <Tab
+            label={
+              <Badge badgeContent={getApplicationsCount('pending')} color="info">
+                Pending
+              </Badge>
+            }
+          />
+          <Tab
+            label={
+              <Badge badgeContent={getApplicationsCount('approved')} color="success">
+                Approved
+              </Badge>
+            }
+          />
+          <Tab
+            label={
+              <Badge badgeContent={getApplicationsCount('rejected')} color="error">
+                Rejected
+              </Badge>
+            }
+          />
+          <Tab
+            label={
+              <Badge badgeContent={getApplicationsCount('under_review')} color="warning">
+                Under Review
+              </Badge>
+            }
+          />
+        </Tabs>
+      </Paper>
+
+      {/* Filters */}
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        <Grid item xs={12} sm={6} md={3}>
+          <FormControl fullWidth>
+            <InputLabel>Risk Level</InputLabel>
+            <Select
+              value={filters.riskLevel}
+              label="Risk Level"
+              onChange={(e) => setFilters(prev => ({ ...prev, riskLevel: e.target.value }))}
+            >
+              <MenuItem value="all">All Risk Levels</MenuItem>
+              <MenuItem value="low">Low Risk</MenuItem>
+              <MenuItem value="medium">Medium Risk</MenuItem>
+              <MenuItem value="high">High Risk</MenuItem>
+            </Select>
+          </FormControl>
+        </Grid>
+      </Grid>
+
+      {/* Applications Table */}
+      <Card>
+        <TableContainer>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>Customer</TableCell>
+                <TableCell>Application ID</TableCell>
+                <TableCell>Submitted Date</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Risk Level</TableCell>
+                <TableCell>Documents</TableCell>
+                <TableCell>Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {kycApplications.map((application) => (
+                <TableRow key={application.id}>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                      <Avatar sx={{ mr: 2 }}>
+                        <PersonIcon />
+                      </Avatar>
+                      <Box>
+                        <Typography variant="subtitle2">
+                          {application.customer?.full_name || 'N/A'}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {application.customer?.email || 'N/A'}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+                      {application.id}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    {format(new Date(application.created_at), 'MMM dd, yyyy HH:mm')}
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={application.status?.replace('_', ' ').toUpperCase()}
+                      color={getStatusColor(application.status)}
+                      size="small"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={application.risk_level?.toUpperCase()}
+                      color={getRiskLevelColor(application.risk_level)}
+                      size="small"
+                      variant="outlined"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">
+                      {application.documents?.length || 0} files
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Tooltip title="View Details">
+                        <IconButton
+                          size="small"
+                          onClick={() => handleViewApplication(application)}
+                        >
+                          <ViewIcon />
+                        </IconButton>
+                      </Tooltip>
+                      {application.status === 'pending' && (
+                        <>
+                          <Tooltip title="Approve">
+                            <IconButton
+                              size="small"
+                              color="success"
+                              onClick={() => handleAction(application, 'approve')}
+                            >
+                              <ApproveIcon />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Reject">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() => handleAction(application, 'reject')}
+                            >
+                              <RejectIcon />
+                            </IconButton>
+                          </Tooltip>
+                        </>
+                      )}
+                    </Box>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+        <TablePagination
+          rowsPerPageOptions={[5, 10, 25]}
+          component="div"
+          count={kycApplications.length}
+          rowsPerPage={rowsPerPage}
+          page={page}
+          onPageChange={(event, newPage) => setPage(newPage)}
+          onRowsPerPageChange={(event) => {
+            setRowsPerPage(parseInt(event.target.value, 10));
+            setPage(0);
+          }}
+        />
+      </Card>
+
+      {/* View Application Dialog */}
+      <Dialog
+        open={viewDialogOpen}
+        onClose={() => setViewDialogOpen(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>
+          KYC Application Details
+          {selectedApplication && (
+            <Typography variant="subtitle2" color="text.secondary">
+              ID: {selectedApplication.id}
+            </Typography>
+          )}
+        </DialogTitle>
+        <DialogContent dividers>
+          {selectedApplication && (
+            <Grid container spacing={3}>
+              <Grid item xs={12} md={6}>
+                <Typography variant="h6" gutterBottom>
+                  Customer Information
+                </Typography>
+                <List>
+                  <ListItem>
+                    <ListItemText
+                      primary="Full Name"
+                      secondary={selectedApplication.customer?.full_name || 'N/A'}
+                    />
+                  </ListItem>
+                  <ListItem>
+                    <ListItemText
+                      primary="Email"
+                      secondary={selectedApplication.customer?.email || 'N/A'}
+                    />
+                  </ListItem>
+                  <ListItem>
+                    <ListItemText
+                      primary="Phone"
+                      secondary={selectedApplication.customer?.phone || 'N/A'}
+                    />
+                  </ListItem>
+                  <ListItem>
+                    <ListItemText
+                      primary="Date of Birth"
+                      secondary={selectedApplication.customer?.date_of_birth || 'N/A'}
+                    />
+                  </ListItem>
+                </List>
+              </Grid>
+              
+              <Grid item xs={12} md={6}>
+                <Typography variant="h6" gutterBottom>
+                  Application Status
+                </Typography>
+                <List>
+                  <ListItem>
+                    <ListItemText
+                      primary="Current Status"
+                      secondary={
+                        <Chip
+                          label={selectedApplication.status?.replace('_', ' ').toUpperCase()}
+                          color={getStatusColor(selectedApplication.status)}
+                          size="small"
+                        />
+                      }
+                    />
+                  </ListItem>
+                  <ListItem>
+                    <ListItemText
+                      primary="Risk Level"
+                      secondary={
+                        <Chip
+                          label={selectedApplication.risk_level?.toUpperCase()}
+                          color={getRiskLevelColor(selectedApplication.risk_level)}
+                          size="small"
+                          variant="outlined"
+                        />
+                      }
+                    />
+                  </ListItem>
+                  <ListItem>
+                    <ListItemText
+                      primary="Submitted Date"
+                      secondary={format(new Date(selectedApplication.created_at), 'PPP pp')}
+                    />
+                  </ListItem>
+                </List>
+              </Grid>
+
+              <Grid item xs={12}>
+                <Divider sx={{ my: 2 }} />
+                <Typography variant="h6" gutterBottom>
+                  Supporting Documents
+                </Typography>
+                {selectedApplication.documents?.length > 0 ? (
+                  <List>
+                    {selectedApplication.documents.map((doc, index) => (
+                      <ListItem
+                        key={index}
+                        secondaryAction={
+                          <IconButton
+                            edge="end"
+                            onClick={() => downloadDocument(doc.id, doc.filename)}
+                          >
+                            <DownloadIcon />
+                          </IconButton>
+                        }
+                      >
+                        <ListItemAvatar>
+                          <Avatar>
+                            <DocumentIcon />
+                          </Avatar>
+                        </ListItemAvatar>
+                        <ListItemText
+                          primary={doc.filename}
+                          secondary={`${doc.document_type} • ${doc.file_size} bytes`}
+                        />
+                      </ListItem>
+                    ))}
+                  </List>
+                ) : (
+                  <Typography color="text.secondary">
+                    No documents uploaded
+                  </Typography>
+                )}
+              </Grid>
+
+              {selectedApplication.admin_comments && (
+                <Grid item xs={12}>
+                  <Divider sx={{ my: 2 }} />
+                  <Typography variant="h6" gutterBottom>
+                    Admin Comments
+                  </Typography>
+                  <Paper sx={{ p: 2, bgcolor: 'grey.50' }}>
+                    <Typography variant="body2">
+                      {selectedApplication.admin_comments}
+                    </Typography>
+                  </Paper>
+                </Grid>
+              )}
+            </Grid>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setViewDialogOpen(false)}>
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Action Dialog */}
+      <Dialog
+        open={actionDialogOpen}
+        onClose={() => setActionDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>
+          {actionType === 'approve' ? 'Approve' : 'Reject'} KYC Application
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Are you sure you want to {actionType} this KYC application?
+            {selectedApplication && (
+              <>
+                <br />
+                Customer: {selectedApplication.customer?.full_name}
+                <br />
+                Application ID: {selectedApplication.id}
+              </>
+            )}
+          </Typography>
+          <TextField
+            fullWidth
+            label="Comments (Optional)"
+            multiline
+            rows={3}
+            value={comments}
+            onChange={(e) => setComments(e.target.value)}
+            placeholder={`Enter reason for ${actionType}ing this application...`}
+            sx={{ mt: 2 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setActionDialogOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={submitAction}
+            variant="contained"
+            color={actionType === 'approve' ? 'success' : 'error'}
+            disabled={loading}
+          >
+            {actionType === 'approve' ? 'Approve' : 'Reject'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Success Snackbar */}
+      <Snackbar
+        open={!!success}
+        autoHideDuration={6000}
+        onClose={() => setSuccess('')}
+      >
+        <Alert onClose={() => setSuccess('')} severity="success">
+          {success}
+        </Alert>
+      </Snackbar>
+
+      {/* Error Snackbar */}
+      <Snackbar
+        open={!!error}
+        autoHideDuration={6000}
+        onClose={() => setError('')}
+      >
+        <Alert onClose={() => setError('')} severity="error">
+          {error}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+};
+
+export default KYCApproval;

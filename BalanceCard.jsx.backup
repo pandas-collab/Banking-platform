@@ -1,0 +1,166 @@
+if (showLoadingState) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
+      setError(null);
+
+      const response = await accountsAPI.getBalance(accountId);
+      setBalance(response.data);
+    } catch (err) {
+      console.error('Error fetching balance:', err);
+      setError(err.response?.data?.detail || 'Failed to fetch balance');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (accountId) {
+      fetchBalance();
+    }
+  }, [accountId]);
+
+  const handleRefresh = () => {
+    if (!refreshing) {
+      fetchBalance(false);
+    }
+  };
+
+  const toggleBalanceVisibility = () => {
+    setShowBalance(!showBalance);
+  };
+
+  const getBalanceColor = (amount) => {
+    if (amount > 0) return 'success.main';
+    if (amount < 0) return 'error.main';
+    return 'text.primary';
+  };
+
+  const getBalanceIcon = (amount) => {
+    if (amount > 1000) return <TrendingUp color="success" />;
+    if (amount < 0) return <TrendingDown color="error" />;
+    return <AccountBalance />;
+  };
+
+  const renderBalance = () => {
+    if (loading) {
+      return <Skeleton variant="text" width={120} height={40} />;
+    }
+
+    if (error) {
+      return (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      );
+    }
+
+    if (!balance) {
+      return (
+        <Typography variant="h6" color="text.secondary">
+          No balance data
+        </Typography>
+      );
+    }
+
+    const displayAmount = showBalance ? formatCurrency(balance.available_balance) : '••••••';
+    
+    return (
+      <Box display="flex" alignItems="center" gap={1}>
+        {getBalanceIcon(balance.available_balance)}
+        <Typography 
+          variant="h4" 
+          color={getBalanceColor(balance.available_balance)}
+          fontWeight="bold"
+        >
+          {displayAmount}
+        </Typography>
+      </Box>
+    );
+  };
+
+  const renderActions = () => {
+    if (!showActions) return null;
+
+    return (
+      <Box display="flex" gap={1}>
+        <Tooltip title={showBalance ? 'Hide balance' : 'Show balance'}>
+          <IconButton onClick={toggleBalanceVisibility} size="small">
+            {showBalance ? <VisibilityOff /> : <Visibility />}
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="Refresh balance">
+          <IconButton 
+            onClick={handleRefresh} 
+            size="small" 
+            disabled={refreshing}
+            sx={{ 
+              animation: refreshing ? 'spin 1s linear infinite' : 'none',
+              '@keyframes spin': {
+                '0%': { transform: 'rotate(0deg)' },
+                '100%': { transform: 'rotate(360deg)' }
+              }
+            }}
+          >
+            <Refresh />
+          </IconButton>
+        </Tooltip>
+      </Box>
+    );
+  };
+
+  const cardVariants = {
+    default: {
+      minHeight: 120,
+      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      color: 'white'
+    },
+    compact: {
+      minHeight: 80,
+      background: 'background.paper',
+      border: 1,
+      borderColor: 'divider'
+    },
+    minimal: {
+      boxShadow: 'none',
+      background: 'transparent'
+    }
+  };
+
+  return (
+    <Card sx={{ ...cardVariants[variant] }}>
+      <CardContent>
+        <Box display="flex" justifyContent="space-between" alignItems="flex-start" mb={2}>
+          <Typography variant="subtitle1" sx={{ opacity: 0.8 }}>
+            Available Balance
+          </Typography>
+          {renderActions()}
+        </Box>
+
+        <Box display="flex" justifyContent="space-between" alignItems="center">
+          {renderBalance()}
+        </Box>
+
+        {balance && !loading && (
+          <Box mt={2}>
+            <Typography variant="caption" sx={{ opacity: 0.7 }}>
+              Account: {balance.account_number}
+            </Typography>
+            {balance.pending_balance > 0 && (
+              <Typography variant="caption" display="block" sx={{ opacity: 0.7 }}>
+                Pending: {formatCurrency(balance.pending_balance)}
+              </Typography>
+            )}
+            <Typography variant="caption" display="block" sx={{ opacity: 0.7 }}>
+              Last updated: {new Date(balance.last_updated).toLocaleString()}
+            </Typography>
+          </Box>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+export default BalanceCard;

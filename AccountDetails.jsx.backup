@@ -1,0 +1,396 @@
+if (accountId) {
+      fetchAccountDetails();
+      fetchTransactions();
+    }
+  }, [accountId]);
+
+  const fetchAccountDetails = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        throw new Error('Authentication token not found');
+      }
+
+      const response = await fetch(`/api/v1/accounts/${accountId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          localStorage.removeItem('authToken');
+          navigate('/login');
+          return;
+        }
+        if (response.status === 404) {
+          throw new Error('Account not found');
+        }
+        throw new Error(`Failed to fetch account details: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setAccount(data);
+    } catch (err) {
+      console.error('Error fetching account details:', err);
+      setError(err.message || 'Failed to load account details');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchTransactions = async (limit = 10) => {
+    try {
+      setTransactionsLoading(true);
+      
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        throw new Error('Authentication token not found');
+      }
+
+      const response = await fetch(`/api/v1/accounts/${accountId}/transactions?limit=${limit}&offset=0`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch transactions: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setTransactions(data.transactions || []);
+    } catch (err) {
+      console.error('Error fetching transactions:', err);
+    } finally {
+      setTransactionsLoading(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([fetchAccountDetails(), fetchTransactions()]);
+    setRefreshing(false);
+  };
+
+  const handleDownloadStatement = async () => {
+    try {
+      const token = localStorage.getItem('authToken');
+      const response = await fetch(`/api/v1/accounts/${accountId}/statement`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to download statement');
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `account-statement-${accountId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err) {
+      console.error('Error downloading statement:', err);
+    }
+  };
+
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD'
+    }).format(amount || 0);
+  };
+
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  const getStatusBadgeColor = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'active': return 'bg-green-500';
+      case 'inactive': return 'bg-yellow-500';
+      case 'suspended': return 'bg-red-500';
+      case 'pending': return 'bg-blue-500';
+      default: return 'bg-gray-500';
+    }
+  };
+
+  const getTransactionTypeColor = (type) => {
+    switch (type?.toLowerCase()) {
+      case 'credit':
+      case 'deposit': 
+        return 'text-green-600';
+      case 'debit':
+      case 'withdrawal':
+        return 'text-red-600';
+      default: 
+        return 'text-gray-600';
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-96">
+        <LoadingSpinner />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="p-6">
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+        <div className="mt-4">
+          <Button variant="outline" onClick={() => navigate('/accounts')}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Accounts
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!account) {
+    return (
+      <div className="p-6">
+        <Alert>
+          <AlertDescription>Account not found</AlertDescription>
+        </Alert>
+        <div className="mt-4">
+          <Button variant="outline" onClick={() => navigate('/accounts')}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Accounts
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-6xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center space-x-4">
+          <Button variant="outline" onClick={() => navigate('/accounts')}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back
+          </Button>
+          <h1 className="text-2xl font-bold">Account Details</h1>
+        </div>
+        <div className="flex items-center space-x-2">
+          <Button variant="outline" onClick={handleRefresh} disabled={refreshing}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+          <Button variant="outline" onClick={handleDownloadStatement}>
+            <Download className="mr-2 h-4 w-4" />
+            Statement
+          </Button>
+        </div>
+      </div>
+
+      {/* Account Overview */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <CreditCard className="h-6 w-6 text-blue-600" />
+                <h2 className="text-xl font-semibold">Account Information</h2>
+              </div>
+              <Badge className={`${getStatusBadgeColor(account.status)} text-white`}>
+                {account.status}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium text-gray-500">Account Number</label>
+                <p className="text-lg font-mono">{account.account_number}</p>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-500">Account Type</label>
+                <p className="text-lg capitalize">{account.account_type}</p>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-500">Account Holder</label>
+                <div className="flex items-center space-x-2">
+                  <User className="h-4 w-4 text-gray-400" />
+                  <p className="text-lg">{account.customer?.full_name || 'N/A'}</p>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-500">Branch</label>
+                <div className="flex items-center space-x-2">
+                  <Building className="h-4 w-4 text-gray-400" />
+                  <p className="text-lg">{account.branch || 'Main Branch'}</p>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-500">Created Date</label>
+                <div className="flex items-center space-x-2">
+                  <Calendar className="h-4 w-4 text-gray-400" />
+                  <p className="text-lg">{formatDate(account.created_at)}</p>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-500">Last Updated</label>
+                <div className="flex items-center space-x-2">
+                  <Calendar className="h-4 w-4 text-gray-400" />
+                  <p className="text-lg">{formatDate(account.updated_at)}</p>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center space-x-3">
+              <DollarSign className="h-6 w-6 text-green-600" />
+              <h2 className="text-xl font-semibold">Balance</h2>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-center">
+              <div className="flex items-center justify-center space-x-2 mb-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowBalance(!showBalance)}
+                >
+                  {showBalance ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+              <div className="text-3xl font-bold text-green-600 mb-2">
+                {showBalance ? formatCurrency(account.balance) : '••••••'}
+              </div>
+              <p className="text-sm text-gray-500">Available Balance</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Tabs for additional information */}
+      <Tabs defaultValue="transactions" className="w-full">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="transactions">Recent Transactions</TabsTrigger>
+          <TabsTrigger value="details">Additional Details</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="transactions">
+          <Card>
+            <CardHeader>
+              <h3 className="text-lg font-semibold">Recent Transactions</h3>
+            </CardHeader>
+            <CardContent>
+              {transactionsLoading ? (
+                <div className="flex justify-center py-8">
+                  <LoadingSpinner />
+                </div>
+              ) : transactions.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  No transactions found
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {transactions.map((transaction) => (
+                    <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg">
+                      <div className="flex-1">
+                        <div className="flex items-center space-x-3">
+                          <div className={`font-medium ${getTransactionTypeColor(transaction.transaction_type)}`}>
+                            {transaction.transaction_type?.toUpperCase()}
+                          </div>
+                          <Badge variant="outline">{transaction.status}</Badge>
+                        </div>
+                        <p className="text-sm text-gray-600 mt-1">{transaction.description}</p>
+                        <p className="text-xs text-gray-400 mt-1">{formatDate(transaction.created_at)}</p>
+                      </div>
+                      <div className="text-right">
+                        <div className={`font-bold ${getTransactionTypeColor(transaction.transaction_type)}`}>
+                          {transaction.transaction_type?.toLowerCase() === 'credit' ? '+' : '-'}
+                          {formatCurrency(transaction.amount)}
+                        </div>
+                        <p className="text-sm text-gray-500">
+                          Balance: {formatCurrency(transaction.balance_after)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="details">
+          <Card>
+            <CardHeader>
+              <h3 className="text-lg font-semibold">Additional Details</h3>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <h4 className="font-medium mb-3">Account Settings</h4>
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Interest Rate:</span>
+                      <span>{account.interest_rate || '0.00'}%</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Minimum Balance:</span>
+                      <span>{formatCurrency(account.minimum_balance || 0)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Currency:</span>
+                      <span>{account.currency || 'USD'}</span>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <h4 className="font-medium mb-3">Customer Information</h4>
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Customer ID:</span>
+                      <span>{account.customer?.id || 'N/A'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Email:</span>
+                      <span className="truncate">{account.customer?.email || 'N/A'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Phone:</span>
+                      <span>{account.customer?.phone || 'N/A'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+};
+
+export default AccountDetails;

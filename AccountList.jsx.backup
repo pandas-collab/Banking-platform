@@ -1,0 +1,298 @@
+if (!token) {
+        message.error('Authentication required');
+        navigate('/login');
+        return;
+      }
+
+      const params = {
+        skip: (pagination.current - 1) * pagination.pageSize,
+        limit: pagination.pageSize,
+      };
+
+      if (searchText) {
+        params.search = searchText;
+      }
+
+      if (statusFilter !== 'all') {
+        params.status = statusFilter;
+      }
+
+      if (typeFilter !== 'all') {
+        params.account_type = typeFilter;
+      }
+
+      const response = await axios.get('/api/v1/accounts/', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        params,
+      });
+
+      if (response.data.success) {
+        setAccounts(response.data.data.accounts);
+        setPagination(prev => ({
+          ...prev,
+          total: response.data.data.total,
+        }));
+      } else {
+        message.error(response.data.message || 'Failed to fetch accounts');
+      }
+    } catch (error) {
+      console.error('Error fetching accounts:', error);
+      if (error.response?.status === 401) {
+        localStorage.removeItem('access_token');
+        navigate('/login');
+      } else {
+        message.error('Failed to fetch accounts');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTableChange = (paginationConfig, filters, sorter) => {
+    setPagination({
+      ...pagination,
+      current: paginationConfig.current,
+      pageSize: paginationConfig.pageSize,
+    });
+  };
+
+  const handleSearch = (value) => {
+    setSearchText(value);
+    setPagination({ ...pagination, current: 1 });
+  };
+
+  const handleStatusFilter = (value) => {
+    setStatusFilter(value);
+    setPagination({ ...pagination, current: 1 });
+  };
+
+  const handleTypeFilter = (value) => {
+    setTypeFilter(value);
+    setPagination({ ...pagination, current: 1 });
+  };
+
+  const handleViewAccount = (accountId) => {
+    navigate(`/accounts/${accountId}`);
+  };
+
+  const handleCreateAccount = () => {
+    navigate('/accounts/create');
+  };
+
+  const handleRefresh = () => {
+    setSearchText('');
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setPagination({ ...pagination, current: 1 });
+    fetchAccounts();
+  };
+
+  const getAccountTypeIcon = (type) => {
+    switch (type?.toLowerCase()) {
+      case 'savings':
+        return <WalletOutlined style={{ color: '#52c41a' }} />;
+      case 'checking':
+        return <BankOutlined style={{ color: '#1890ff' }} />;
+      case 'credit':
+        return <CreditCardOutlined style={{ color: '#722ed1' }} />;
+      default:
+        return <BankOutlined style={{ color: '#8c8c8c' }} />;
+    }
+  };
+
+  const getStatusColor = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'active':
+        return 'success';
+      case 'inactive':
+        return 'warning';
+      case 'closed':
+        return 'error';
+      case 'frozen':
+        return 'processing';
+      default:
+        return 'default';
+    }
+  };
+
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+    }).format(amount || 0);
+  };
+
+  const columns = [
+    {
+      title: 'Account Number',
+      dataIndex: 'account_number',
+      key: 'account_number',
+      render: (text) => (
+        <span style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
+          {text}
+        </span>
+      ),
+    },
+    {
+      title: 'Type',
+      dataIndex: 'account_type',
+      key: 'account_type',
+      render: (type) => (
+        <Space>
+          {getAccountTypeIcon(type)}
+          <span style={{ textTransform: 'capitalize' }}>{type}</span>
+        </Space>
+      ),
+    },
+    {
+      title: 'Balance',
+      dataIndex: 'balance',
+      key: 'balance',
+      render: (balance) => (
+        <span style={{ fontWeight: 'bold', color: balance >= 0 ? '#52c41a' : '#ff4d4f' }}>
+          {formatCurrency(balance)}
+        </span>
+      ),
+      sorter: true,
+    },
+    {
+      title: 'Status',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status) => (
+        <Tag color={getStatusColor(status)} style={{ textTransform: 'uppercase' }}>
+          {status}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Created Date',
+      dataIndex: 'created_at',
+      key: 'created_at',
+      render: (date) => new Date(date).toLocaleDateString(),
+      sorter: true,
+    },
+    {
+      title: 'Last Transaction',
+      dataIndex: 'last_transaction_date',
+      key: 'last_transaction_date',
+      render: (date) => date ? new Date(date).toLocaleDateString() : 'No transactions',
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      render: (_, record) => (
+        <Space size="middle">
+          <Tooltip title="View Details">
+            <Button 
+              type="primary" 
+              icon={<EyeOutlined />} 
+              size="small"
+              onClick={() => handleViewAccount(record.id)}
+            />
+          </Tooltip>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <div className="account-list-container">
+      <Card>
+        <Row gutter={[16, 16]} align="middle" style={{ marginBottom: 24 }}>
+          <Col xs={24} sm={12} md={8}>
+            <Search
+              placeholder="Search accounts..."
+              allowClear
+              enterButton={<SearchOutlined />}
+              size="large"
+              onSearch={handleSearch}
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
+          </Col>
+          
+          <Col xs={12} sm={6} md={4}>
+            <Select
+              placeholder="Status"
+              style={{ width: '100%' }}
+              value={statusFilter}
+              onChange={handleStatusFilter}
+              size="large"
+            >
+              <Option value="all">All Status</Option>
+              <Option value="active">Active</Option>
+              <Option value="inactive">Inactive</Option>
+              <Option value="closed">Closed</Option>
+              <Option value="frozen">Frozen</Option>
+            </Select>
+          </Col>
+
+          <Col xs={12} sm={6} md={4}>
+            <Select
+              placeholder="Type"
+              style={{ width: '100%' }}
+              value={typeFilter}
+              onChange={handleTypeFilter}
+              size="large"
+            >
+              <Option value="all">All Types</Option>
+              <Option value="savings">Savings</Option>
+              <Option value="checking">Checking</Option>
+              <Option value="credit">Credit</Option>
+            </Select>
+          </Col>
+
+          <Col xs={12} sm={12} md={4}>
+            <Button
+              type="default"
+              icon={<ReloadOutlined />}
+              onClick={handleRefresh}
+              size="large"
+              style={{ marginRight: 8 }}
+            >
+              Refresh
+            </Button>
+          </Col>
+
+          <Col xs={12} sm={12} md={4}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreateAccount}
+              size="large"
+              style={{ width: '100%' }}
+            >
+              New Account
+            </Button>
+          </Col>
+        </Row>
+
+        <Table
+          columns={columns}
+          dataSource={accounts}
+          loading={loading}
+          rowKey="id"
+          pagination={{
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pagination.total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total, range) =>
+              `${range[0]}-${range[1]} of ${total} accounts`,
+            pageSizeOptions: ['10', '20', '50', '100'],
+          }}
+          onChange={handleTableChange}
+          scroll={{ x: 1000 }}
+          size="middle"
+        />
+      </Card>
+    </div>
+  );
+};
+
+export default AccountList;

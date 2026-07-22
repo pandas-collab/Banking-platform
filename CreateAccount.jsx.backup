@@ -1,0 +1,384 @@
+if (response.data && response.data.success) {
+        setAccountTypes(response.data.data || []);
+      } else {
+        // Fallback account types if API doesn't return them
+        setAccountTypes([
+          { 
+            id: 'savings', 
+            name: 'Savings Account', 
+            description: 'Standard savings account with competitive interest rates',
+            minimum_deposit: 100,
+            features: ['Interest earning', 'ATM access', 'Online banking']
+          },
+          { 
+            id: 'checking', 
+            name: 'Checking Account', 
+            description: 'Everyday banking account for transactions',
+            minimum_deposit: 50,
+            features: ['Debit card', 'Check writing', 'Online banking', 'Mobile banking']
+          },
+          { 
+            id: 'business', 
+            name: 'Business Account', 
+            description: 'Account for business banking needs',
+            minimum_deposit: 500,
+            features: ['Business banking', 'Higher transaction limits', 'Merchant services']
+          },
+          { 
+            id: 'premium', 
+            name: 'Premium Account', 
+            description: 'Premium account with exclusive benefits',
+            minimum_deposit: 1000,
+            features: ['Priority support', 'Higher interest rates', 'Premium services', 'Concierge banking']
+          }
+        ]);
+      }
+    } catch (err) {
+      console.error('Error fetching account types:', err);
+      setError('Failed to load account types. Please refresh the page.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    const inputValue = type === 'checkbox' ? checked : value;
+    
+    setFormData(prev => ({
+      ...prev,
+      [name]: inputValue
+    }));
+
+    // Clear validation error when user starts typing
+    if (validation[name]) {
+      setValidation(prev => ({
+        ...prev,
+        [name]: ''
+      }));
+    }
+
+    // Clear general error
+    if (error) {
+      setError('');
+    }
+  };
+
+  const validateForm = () => {
+    const newValidation = {};
+    let isValid = true;
+
+    // Account type validation
+    if (!formData.account_type) {
+      newValidation.account_type = 'Please select an account type';
+      isValid = false;
+    }
+
+    // Initial deposit validation
+    if (!formData.initial_deposit) {
+      newValidation.initial_deposit = 'Initial deposit amount is required';
+      isValid = false;
+    } else {
+      const depositAmount = parseFloat(formData.initial_deposit);
+      if (isNaN(depositAmount) || depositAmount <= 0) {
+        newValidation.initial_deposit = 'Please enter a valid deposit amount';
+        isValid = false;
+      } else {
+        // Check minimum deposit requirement
+        const selectedAccountType = accountTypes.find(type => type.id === formData.account_type);
+        if (selectedAccountType && depositAmount < selectedAccountType.minimum_deposit) {
+          newValidation.initial_deposit = `Minimum deposit for ${selectedAccountType.name} is $${selectedAccountType.minimum_deposit}`;
+          isValid = false;
+        }
+      }
+    }
+
+    // Purpose validation
+    if (!formData.purpose || formData.purpose.trim().length < 10) {
+      newValidation.purpose = 'Please provide a purpose (minimum 10 characters)';
+      isValid = false;
+    }
+
+    // Branch validation
+    if (!formData.branch_id) {
+      newValidation.branch_id = 'Please select a branch';
+      isValid = false;
+    }
+
+    // Agreement validation
+    if (!formData.agreement_accepted) {
+      newValidation.agreement_accepted = 'You must accept the terms and conditions';
+      isValid = false;
+    }
+
+    setValidation(newValidation);
+    return isValid;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+
+    if (!validateForm()) {
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+
+      const submitData = {
+        account_type: formData.account_type,
+        initial_deposit: parseFloat(formData.initial_deposit),
+        purpose: formData.purpose.trim(),
+        branch_id: parseInt(formData.branch_id),
+        customer_id: user?.id
+      };
+
+      const response = await apiClient.post('/api/v1/accounts', submitData, {
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.data && response.data.success) {
+        setSuccess('Account created successfully! You will be redirected to your accounts.');
+        
+        // Reset form
+        setFormData({
+          account_type: '',
+          initial_deposit: '',
+          purpose: '',
+          branch_id: '',
+          agreement_accepted: false
+        });
+
+        // Redirect after success
+        setTimeout(() => {
+          navigate('/accounts');
+        }, 2000);
+      } else {
+        throw new Error(response.data?.message || 'Failed to create account');
+      }
+    } catch (err) {
+      console.error('Error creating account:', err);
+      
+      if (err.response?.status === 401) {
+        setError('Your session has expired. Please log in again.');
+        navigate('/login');
+      } else if (err.response?.status === 400) {
+        setError(err.response.data?.message || 'Invalid account information provided');
+      } else if (err.response?.status === 409) {
+        setError('An account with this configuration already exists');
+      } else {
+        setError(err.message || 'Failed to create account. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const getSelectedAccountType = () => {
+    return accountTypes.find(type => type.id === formData.account_type);
+  };
+
+  if (loading) {
+    return (
+      <div className="create-account-container">
+        <LoadingSpinner />
+        <p>Loading account information...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="create-account-container">
+      <div className="create-account-header">
+        <h2>Create New Account</h2>
+        <p>Open a new banking account with us</p>
+      </div>
+
+      {error && (
+        <div className="alert alert-error" role="alert">
+          <i className="fas fa-exclamation-circle"></i>
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="alert alert-success" role="alert">
+          <i className="fas fa-check-circle"></i>
+          {success}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="create-account-form">
+        <div className="form-section">
+          <h3>Account Information</h3>
+          
+          <div className="form-group">
+            <label htmlFor="account_type">Account Type *</label>
+            <select
+              id="account_type"
+              name="account_type"
+              value={formData.account_type}
+              onChange={handleInputChange}
+              className={`form-control ${validation.account_type ? 'error' : ''}`}
+              disabled={submitting}
+            >
+              <option value="">Select account type</option>
+              {accountTypes.map(type => (
+                <option key={type.id} value={type.id}>
+                  {type.name}
+                </option>
+              ))}
+            </select>
+            {validation.account_type && (
+              <span className="error-message">{validation.account_type}</span>
+            )}
+          </div>
+
+          {formData.account_type && getSelectedAccountType() && (
+            <div className="account-type-info">
+              <h4>{getSelectedAccountType().name}</h4>
+              <p>{getSelectedAccountType().description}</p>
+              <div className="account-features">
+                <strong>Features:</strong>
+                <ul>
+                  {getSelectedAccountType().features.map((feature, index) => (
+                    <li key={index}>{feature}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="minimum-deposit">
+                <strong>Minimum Deposit: ${getSelectedAccountType().minimum_deposit}</strong>
+              </div>
+            </div>
+          )}
+
+          <div className="form-group">
+            <label htmlFor="initial_deposit">Initial Deposit Amount ($) *</label>
+            <input
+              type="number"
+              id="initial_deposit"
+              name="initial_deposit"
+              value={formData.initial_deposit}
+              onChange={handleInputChange}
+              placeholder="Enter initial deposit amount"
+              min="0"
+              step="0.01"
+              className={`form-control ${validation.initial_deposit ? 'error' : ''}`}
+              disabled={submitting}
+            />
+            {validation.initial_deposit && (
+              <span className="error-message">{validation.initial_deposit}</span>
+            )}
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="purpose">Account Purpose *</label>
+            <textarea
+              id="purpose"
+              name="purpose"
+              value={formData.purpose}
+              onChange={handleInputChange}
+              placeholder="Please describe the primary purpose for this account (e.g., personal savings, business operations, etc.)"
+              rows="3"
+              className={`form-control ${validation.purpose ? 'error' : ''}`}
+              disabled={submitting}
+            />
+            {validation.purpose && (
+              <span className="error-message">{validation.purpose}</span>
+            )}
+            <small className="form-text">
+              {formData.purpose.length}/200 characters (minimum 10 required)
+            </small>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="branch_id">Preferred Branch *</label>
+            <select
+              id="branch_id"
+              name="branch_id"
+              value={formData.branch_id}
+              onChange={handleInputChange}
+              className={`form-control ${validation.branch_id ? 'error' : ''}`}
+              disabled={submitting}
+            >
+              <option value="">Select preferred branch</option>
+              {branches.map(branch => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name} ({branch.code})
+                </option>
+              ))}
+            </select>
+            {validation.branch_id && (
+              <span className="error-message">{validation.branch_id}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="form-section">
+          <h3>Terms and Conditions</h3>
+          
+          <div className="terms-content">
+            <p>By creating this account, you agree to:</p>
+            <ul>
+              <li>Maintain the minimum balance requirements</li>
+              <li>Comply with all banking regulations and policies</li>
+              <li>Provide accurate and up-to-date information</li>
+              <li>Report any suspicious activities immediately</li>
+              <li>Accept responsibility for all authorized transactions</li>
+            </ul>
+          </div>
+
+          <div className="form-group checkbox-group">
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="agreement_accepted"
+                checked={formData.agreement_accepted}
+                onChange={handleInputChange}
+                className={validation.agreement_accepted ? 'error' : ''}
+                disabled={submitting}
+              />
+              <span className="checkmark"></span>
+              I have read and agree to the terms and conditions *
+            </label>
+            {validation.agreement_accepted && (
+              <span className="error-message">{validation.agreement_accepted}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="form-actions">
+          <button
+            type="button"
+            onClick={() => navigate('/accounts')}
+            className="btn btn-secondary"
+            disabled={submitting}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={submitting || !formData.agreement_accepted}
+          >
+            {submitting ? (
+              <>
+                <LoadingSpinner size="small" />
+                Creating Account...
+              </>
+            ) : (
+              'Create Account'
+            )}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export default CreateAccount;

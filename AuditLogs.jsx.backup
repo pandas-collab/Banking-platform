@@ -1,0 +1,327 @@
+if (searchTerm) params.append('search', searchTerm);
+      if (selectedAction !== 'all') params.append('action_type', selectedAction);
+      if (selectedUser !== 'all') params.append('user_id', selectedUser);
+      if (dateFrom) params.append('date_from', format(dateFrom, 'yyyy-MM-dd'));
+      if (dateTo) params.append('date_to', format(dateTo, 'yyyy-MM-dd'));
+
+      const response = await api.get(`/admin/audit-logs?${params}`);
+      
+      if (response.data && response.data.success) {
+        setAuditLogs(response.data.data.logs || []);
+        setTotalPages(response.data.data.total_pages || 1);
+        setTotalRecords(response.data.data.total_records || 0);
+      } else {
+        throw new Error(response.data?.message || 'Failed to fetch audit logs');
+      }
+    } catch (err) {
+      console.error('Error fetching audit logs:', err);
+      setError(err.response?.data?.message || err.message || 'Failed to fetch audit logs');
+      setAuditLogs([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSearchChange = (event) => {
+    setSearchTerm(event.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleActionFilterChange = (event) => {
+    setSelectedAction(event.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleUserFilterChange = (event) => {
+    setSelectedUser(event.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleDateFromChange = (date) => {
+    setDateFrom(date);
+    setCurrentPage(1);
+  };
+
+  const handleDateToChange = (date) => {
+    setDateTo(date);
+    setCurrentPage(1);
+  };
+
+  const handlePageChange = (event, page) => {
+    setCurrentPage(page);
+  };
+
+  const handleExportLogs = async () => {
+    try {
+      const params = new URLSearchParams();
+      if (searchTerm) params.append('search', searchTerm);
+      if (selectedAction !== 'all') params.append('action_type', selectedAction);
+      if (selectedUser !== 'all') params.append('user_id', selectedUser);
+      if (dateFrom) params.append('date_from', format(dateFrom, 'yyyy-MM-dd'));
+      if (dateTo) params.append('date_to', format(dateTo, 'yyyy-MM-dd'));
+
+      const response = await api.get(`/admin/audit-logs/export?${params}`, {
+        responseType: 'blob'
+      });
+
+      const blob = new Blob([response.data], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `audit-logs-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error exporting logs:', err);
+      setError('Failed to export audit logs');
+    }
+  };
+
+  const getActionChipColor = (action) => {
+    const criticalActions = ['delete_account', 'card_block', 'password_change'];
+    const warningActions = ['transfer', 'payment', 'loan_application'];
+    
+    if (criticalActions.includes(action)) return 'error';
+    if (warningActions.includes(action)) return 'warning';
+    return 'primary';
+  };
+
+  const formatActionName = (action) => {
+    return action.split('_').map(word => 
+      word.charAt(0).toUpperCase() + word.slice(1)
+    ).join(' ');
+  };
+
+  const renderLogDetails = (log) => {
+    try {
+      const details = typeof log.details === 'string' ? JSON.parse(log.details) : log.details;
+      return Object.entries(details || {}).map(([key, value]) => (
+        <Typography key={key} variant="caption" display="block">
+          <strong>{key}:</strong> {String(value)}
+        </Typography>
+      ));
+    } catch {
+      return <Typography variant="caption">{log.details || 'No details'}</Typography>;
+    }
+  };
+
+  if (loading && auditLogs.length === 0) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="400px">
+        <Typography>Loading audit logs...</Typography>
+      </Box>
+    );
+  }
+
+  return (
+    <LocalizationProvider dateAdapter={AdapterDateFns}>
+      <Box sx={{ p: 3 }}>
+        <Typography variant="h4" gutterBottom>
+          Audit Logs
+        </Typography>
+        <Typography variant="body2" color="text.secondary" paragraph>
+          Monitor and track all system activities and user actions
+        </Typography>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 3 }}>
+            {error}
+          </Alert>
+        )}
+
+        {/* Filters */}
+        <Card sx={{ mb: 3 }}>
+          <CardContent>
+            <Grid container spacing={3} alignItems="center">
+              <Grid item xs={12} sm={6} md={3}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Search logs..."
+                  value={searchTerm}
+                  onChange={handleSearchChange}
+                  InputProps={{
+                    startAdornment: <SearchIcon sx={{ mr: 1, color: 'action.active' }} />
+                  }}
+                />
+              </Grid>
+              
+              <Grid item xs={12} sm={6} md={2}>
+                <TextField
+                  fullWidth
+                  select
+                  size="small"
+                  label="Action Type"
+                  value={selectedAction}
+                  onChange={handleActionFilterChange}
+                >
+                  {actionTypes.map((action) => (
+                    <MenuItem key={action} value={action}>
+                      {action === 'all' ? 'All Actions' : formatActionName(action)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+
+              <Grid item xs={12} sm={6} md={2}>
+                <DatePicker
+                  label="From Date"
+                  value={dateFrom}
+                  onChange={handleDateFromChange}
+                  renderInput={(params) => <TextField {...params} size="small" fullWidth />}
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6} md={2}>
+                <DatePicker
+                  label="To Date"
+                  value={dateTo}
+                  onChange={handleDateToChange}
+                  renderInput={(params) => <TextField {...params} size="small" fullWidth />}
+                />
+              </Grid>
+
+              <Grid item xs={12} sm={6} md={2}>
+                <Tooltip title="Export Logs">
+                  <IconButton 
+                    onClick={handleExportLogs}
+                    color="primary"
+                    sx={{ 
+                      border: 1, 
+                      borderColor: 'divider',
+                      borderRadius: 1
+                    }}
+                  >
+                    <DownloadIcon />
+                  </IconButton>
+                </Tooltip>
+              </Grid>
+
+              <Grid item xs={12} md={1}>
+                <Typography variant="body2" color="text.secondary">
+                  Total: {totalRecords}
+                </Typography>
+              </Grid>
+            </Grid>
+          </CardContent>
+        </Card>
+
+        {/* Audit Logs Table */}
+        <TableContainer component={Paper}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>Timestamp</TableCell>
+                <TableCell>User</TableCell>
+                <TableCell>Action</TableCell>
+                <TableCell>Resource</TableCell>
+                <TableCell>IP Address</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Details</TableCell>
+                <TableCell align="center">Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {auditLogs.length > 0 ? (
+                auditLogs.map((log) => (
+                  <TableRow key={log.id} hover>
+                    <TableCell>
+                      <Typography variant="body2">
+                        {format(new Date(log.timestamp), 'yyyy-MM-dd HH:mm:ss')}
+                      </Typography>
+                    </TableCell>
+                    
+                    <TableCell>
+                      <Box>
+                        <Typography variant="body2" fontWeight="medium">
+                          {log.user_name || log.user_email || 'System'}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          ID: {log.user_id || 'N/A'}
+                        </Typography>
+                      </Box>
+                    </TableCell>
+                    
+                    <TableCell>
+                      <Chip
+                        label={formatActionName(log.action_type)}
+                        color={getActionChipColor(log.action_type)}
+                        size="small"
+                      />
+                    </TableCell>
+                    
+                    <TableCell>
+                      <Typography variant="body2">
+                        {log.resource_type || 'N/A'}
+                      </Typography>
+                      {log.resource_id && (
+                        <Typography variant="caption" color="text.secondary">
+                          ID: {log.resource_id}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    
+                    <TableCell>
+                      <Typography variant="body2" fontFamily="monospace">
+                        {log.ip_address || 'N/A'}
+                      </Typography>
+                    </TableCell>
+                    
+                    <TableCell>
+                      <Chip
+                        label={log.status || 'success'}
+                        color={log.status === 'success' ? 'success' : 'error'}
+                        size="small"
+                        variant="outlined"
+                      />
+                    </TableCell>
+                    
+                    <TableCell sx={{ maxWidth: 200 }}>
+                      <Box sx={{ maxHeight: 60, overflow: 'hidden' }}>
+                        {renderLogDetails(log)}
+                      </Box>
+                    </TableCell>
+                    
+                    <TableCell align="center">
+                      <Tooltip title="View Details">
+                        <IconButton size="small">
+                          <ViewIcon />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={8} align="center">
+                    <Typography variant="body2" color="text.secondary" py={4}>
+                      No audit logs found
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <Box display="flex" justifyContent="center" mt={3}>
+            <Pagination
+              count={totalPages}
+              page={currentPage}
+              onChange={handlePageChange}
+              color="primary"
+              showFirstButton
+              showLastButton
+            />
+          </Box>
+        )}
+      </Box>
+    </LocalizationProvider>
+  );
+};
+
+export default AuditLogs;
