@@ -1,0 +1,12 @@
+import React from 'react';
+
+const EmployeeDashboard = () => {
+  return (
+    <div>
+      <h1>EmployeeDashboard</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default EmployeeDashboard;
