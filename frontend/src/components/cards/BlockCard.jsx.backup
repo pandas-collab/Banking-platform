@@ -1,0 +1,12 @@
+import React from 'react';
+
+const BlockCard = () => {
+  return (
+    <div>
+      <h1>BlockCard</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default BlockCard;
