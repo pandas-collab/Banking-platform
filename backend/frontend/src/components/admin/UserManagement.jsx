@@ -1,193 +1,216 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Button,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Chip,
-  Typography,
-  Alert
-} from '@mui/material';
-import { Edit, Block, CheckCircle } from '@mui/icons-material';
 
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [openDialog, setOpenDialog] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedRole, setSelectedRole] = useState('ALL');
 
   useEffect(() => {
     fetchUsers();
   }, []);
 
   const fetchUsers = async () => {
-    setLoading(true);
     try {
-      // Simulate API call
-      const mockUsers = [
-        {
-          id: 1,
-          email: 'user1@example.com',
-          full_name: 'John Doe',
-          is_active: true,
-          is_verified: true,
-          created_at: '2023-01-15'
-        },
-        {
-          id: 2,
-          email: 'user2@example.com',
-          full_name: 'Jane Smith',
-          is_active: false,
-          is_verified: true,
-          created_at: '2023-02-20'
+      setLoading(true);
+      const response = await fetch('/api/v1/admin/users', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
         }
-      ];
-      setUsers(mockUsers);
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch users');
+      }
+
+      const data = await response.json();
+      setUsers(data);
     } catch (err) {
-      setError('Failed to fetch users');
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleEditUser = (user) => {
-    setSelectedUser(user);
-    setOpenDialog(true);
-  };
-
-  const handleToggleUserStatus = async (userId, currentStatus) => {
+  const handleStatusChange = async (userId, newStatus) => {
     try {
-      setUsers(prev => prev.map(user =>
-        user.id === userId
-          ? { ...user, is_active: !currentStatus }
-          : user
-      ));
+      const response = await fetch(`/api/v1/admin/users/${userId}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to update user status');
+      }
+
+      // Update local state
+      setUsers(prevUsers =>
+        prevUsers.map(user =>
+          user.id === userId ? { ...user, status: newStatus } : user
+        )
+      );
     } catch (err) {
-      setError('Failed to update user status');
+      setError(err.message);
     }
   };
 
-  const handleSaveUser = async () => {
+  const handleRoleChange = async (userId, newRole) => {
     try {
-      setUsers(prev => prev.map(user =>
-        user.id === selectedUser.id ? selectedUser : user
-      ));
-      setOpenDialog(false);
-      setSelectedUser(null);
+      const response = await fetch(`/api/v1/admin/users/${userId}/role`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({ role: newRole })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to update user role');
+      }
+
+      // Update local state
+      setUsers(prevUsers =>
+        prevUsers.map(user =>
+          user.id === userId ? { ...user, role: newRole } : user
+        )
+      );
     } catch (err) {
-      setError('Failed to update user');
+      setError(err.message);
     }
   };
 
-  const getStatusChip = (user) => {
-    if (!user.is_verified) {
-      return <Chip label="Unverified" color="warning" size="small" />;
-    }
-    if (!user.is_active) {
-      return <Chip label="Inactive" color="error" size="small" />;
-    }
-    return <Chip label="Active" color="success" size="small" />;
-  };
+  const filteredUsers = users.filter(user => {
+    const matchesSearch = user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         user.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         user.last_name?.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesRole = selectedRole === 'ALL' || user.role === selectedRole;
+    return matchesSearch && matchesRole;
+  });
+
+  if (loading) {
+    return (
+      <div className="user-management loading">
+        <div className="spinner"></div>
+        <p>Loading users...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="user-management error">
+        <div className="alert alert-error">
+          <p>Error: {error}</p>
+          <button onClick={fetchUsers} className="btn btn-primary">Retry</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h4" gutterBottom>
-        User Management
-      </Typography>
+    <div className="user-management">
+      <div className="header">
+        <h2>User Management</h2>
+        <div className="filters">
+          <div className="search-box">
+            <input
+              type="text"
+              placeholder="Search users..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          <div className="role-filter">
+            <select
+              value={selectedRole}
+              onChange={(e) => setSelectedRole(e.target.value)}
+            >
+              <option value="ALL">All Roles</option>
+              <option value="USER">User</option>
+              <option value="ADMIN">Admin</option>
+              <option value="MANAGER">Manager</option>
+            </select>
+          </div>
+        </div>
+      </div>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
+      <div className="users-table-container">
+        <table className="users-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Created Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredUsers.map(user => (
+              <tr key={user.id}>
+                <td>
+                  <div className="user-name">
+                    {user.first_name} {user.last_name}
+                  </div>
+                </td>
+                <td>{user.email}</td>
+                <td>
+                  <select
+                    value={user.role}
+                    onChange={(e) => handleRoleChange(user.id, e.target.value)}
+                    className="role-select"
+                  >
+                    <option value="USER">User</option>
+                    <option value="ADMIN">Admin</option>
+                    <option value="MANAGER">Manager</option>
+                  </select>
+                </td>
+                <td>
+                  <span className={`status-badge ${user.status?.toLowerCase()}`}>
+                    {user.status}
+                  </span>
+                </td>
+                <td>
+                  {user.created_at ? new Date(user.created_at).toLocaleDateString() : 'N/A'}
+                </td>
+                <td>
+                  <div className="actions">
+                    {user.status === 'ACTIVE' ? (
+                      <button
+                        onClick={() => handleStatusChange(user.id, 'INACTIVE')}
+                        className="btn btn-warning btn-sm"
+                      >
+                        Deactivate
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleStatusChange(user.id, 'ACTIVE')}
+                        className="btn btn-success btn-sm"
+                      >
+                        Activate
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
 
-      <Paper sx={{ mt: 2 }}>
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>ID</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Full Name</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Created</TableCell>
-                <TableCell>Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {users.map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell>{user.id}</TableCell>
-                  <TableCell>{user.email}</TableCell>
-                  <TableCell>{user.full_name}</TableCell>
-                  <TableCell>{getStatusChip(user)}</TableCell>
-                  <TableCell>{user.created_at}</TableCell>
-                  <TableCell>
-                    <IconButton
-                      onClick={() => handleEditUser(user)}
-                      size="small"
-                    >
-                      <Edit />
-                    </IconButton>
-                    <IconButton
-                      onClick={() => handleToggleUserStatus(user.id, user.is_active)}
-                      size="small"
-                      color={user.is_active ? "error" : "success"}
-                    >
-                      {user.is_active ? <Block /> : <CheckCircle />}
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-
-      <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Edit User</DialogTitle>
-        <DialogContent>
-          {selectedUser && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-              <TextField
-                label="Email"
-                value={selectedUser.email}
-                onChange={(e) => setSelectedUser(prev => ({
-                  ...prev,
-                  email: e.target.value
-                }))}
-                fullWidth
-              />
-              <TextField
-                label="Full Name"
-                value={selectedUser.full_name}
-                onChange={(e) => setSelectedUser(prev => ({
-                  ...prev,
-                  full_name: e.target.value
-                }))}
-                fullWidth
-              />
-            </Box>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
-          <Button onClick={handleSaveUser} variant="contained">Save</Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+        {filteredUsers.length === 0 && (
+          <div className="no-users">
+            <p>No users found matching your criteria.</p>
+          </div>
+        )}
+      </div>
+    </div>
   );
 };
 

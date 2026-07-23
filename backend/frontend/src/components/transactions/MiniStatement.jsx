@@ -1,34 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import {
-  Box,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-  Chip,
-  FormControl,
-  Select,
-  MenuItem,
-  InputLabel,
-  Alert
-} from '@mui/material';
-import { fetchTransactions } from '../../store/slices/transactionSlice';
+import { fetchMiniStatement, clearMiniStatement } from '../../store/slices/transactionSlice';
 
-const MiniStatement = ({ accountId, limit = 10 }) => {
+const MiniStatement = ({ accountId }) => {
   const dispatch = useDispatch();
-  const { transactions, loading, error } = useSelector(state => state.transactions);
-  const [selectedPeriod, setSelectedPeriod] = useState('7');
+  const { miniStatement, loading, error } = useSelector(state => state.transactions);
+  const [showDetails, setShowDetails] = useState({});
 
   useEffect(() => {
     if (accountId) {
-      dispatch(fetchTransactions({ accountId, limit, period: selectedPeriod }));
+      dispatch(fetchMiniStatement(accountId));
     }
-  }, [dispatch, accountId, limit, selectedPeriod]);
+
+    return () => {
+      dispatch(clearMiniStatement());
+    };
+  }, [dispatch, accountId]);
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
@@ -37,128 +24,186 @@ const MiniStatement = ({ accountId, limit = 10 }) => {
     }).format(Math.abs(amount));
   };
 
-  const getTransactionTypeChip = (type) => {
-    const typeConfig = {
-      credit: { label: 'Credit', color: 'success' },
-      debit: { label: 'Debit', color: 'error' },
-      transfer: { label: 'Transfer', color: 'info' },
-      fee: { label: 'Fee', color: 'warning' }
-    };
-
-    const config = typeConfig[type] || { label: type, color: 'default' };
-    return <Chip label={config.label} color={config.color} size="small" />;
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
   };
 
-  const getAmountDisplay = (transaction) => {
-    const isCredit = transaction.type === 'credit' || transaction.amount > 0;
+  const formatTime = (dateString) => {
+    return new Date(dateString).toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  const getTransactionType = (amount) => {
+    return amount >= 0 ? 'credit' : 'debit';
+  };
+
+  const toggleDetails = (transactionId) => {
+    setShowDetails(prev => ({
+      ...prev,
+      [transactionId]: !prev[transactionId]
+    }));
+  };
+
+  if (!accountId) {
     return (
-      <Box sx={{
-        color: isCredit ? 'success.main' : 'error.main',
-        fontWeight: 'medium'
-      }}>
-        {isCredit ? '+' : '-'}{formatCurrency(transaction.amount)}
-      </Box>
+      <div className="mini-statement">
+        <p>Please select an account to view transactions.</p>
+      </div>
     );
-  };
+  }
 
   if (loading) {
     return (
-      <Box sx={{ p: 2 }}>
-        <Typography>Loading transactions...</Typography>
-      </Box>
+      <div className="mini-statement loading">
+        <div className="spinner"></div>
+        <p>Loading transactions...</p>
+      </div>
     );
   }
 
   if (error) {
     return (
-      <Alert severity="error" sx={{ m: 2 }}>
-        {error}
-      </Alert>
+      <div className="mini-statement error">
+        <div className="alert alert-error">
+          <p>Error loading transactions: {error}</p>
+        </div>
+      </div>
     );
   }
 
+  if (!miniStatement || !miniStatement.transactions) {
+    return (
+      <div className="mini-statement">
+        <p>No transactions found for this account.</p>
+      </div>
+    );
+  }
+
+  const { account_info, transactions, summary } = miniStatement;
+
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">
-          Mini Statement
-        </Typography>
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>Period</InputLabel>
-          <Select
-            value={selectedPeriod}
-            onChange={(e) => setSelectedPeriod(e.target.value)}
-            label="Period"
-          >
-            <MenuItem value="7">Last 7 days</MenuItem>
-            <MenuItem value="30">Last 30 days</MenuItem>
-            <MenuItem value="90">Last 3 months</MenuItem>
-          </Select>
-        </FormControl>
-      </Box>
+    <div className="mini-statement">
+      <div className="statement-header">
+        <h3>Mini Statement</h3>
+        <div className="account-info">
+          <div className="info-item">
+            <span className="label">Account:</span>
+            <span className="value">{account_info?.account_number}</span>
+          </div>
+          <div className="info-item">
+            <span className="label">Balance:</span>
+            <span className="value">{formatCurrency(account_info?.balance || 0)}</span>
+          </div>
+        </div>
+      </div>
 
-      <Paper>
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Date</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell align="right">Amount</TableCell>
-                <TableCell align="right">Balance</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {transactions.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} align="center">
-                    <Typography color="textSecondary">
-                      No transactions found for the selected period
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                transactions.slice(0, limit).map((transaction) => (
-                  <TableRow key={transaction.id}>
-                    <TableCell>
-                      {new Date(transaction.created_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2">
-                        {transaction.description}
-                      </Typography>
-                      {transaction.reference && (
-                        <Typography variant="caption" color="textSecondary">
-                          Ref: {transaction.reference}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {getTransactionTypeChip(transaction.type)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {getAmountDisplay(transaction)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatCurrency(transaction.running_balance || 0)}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-
-      {transactions.length > limit && (
-        <Box sx={{ p: 2, textAlign: 'center' }}>
-          <Typography variant="body2" color="textSecondary">
-            Showing {limit} of {transactions.length} transactions
-          </Typography>
-        </Box>
+      {summary && (
+        <div className="transaction-summary">
+          <div className="summary-grid">
+            <div className="summary-item credit">
+              <span className="label">Total Credits</span>
+              <span className="value">{formatCurrency(summary.total_credits)}</span>
+              <span className="count">({summary.credit_count} transactions)</span>
+            </div>
+            <div className="summary-item debit">
+              <span className="label">Total Debits</span>
+              <span className="value">{formatCurrency(summary.total_debits)}</span>
+              <span className="count">({summary.debit_count} transactions)</span>
+            </div>
+          </div>
+        </div>
       )}
-    </Box>
+
+      <div className="transactions-list">
+        {transactions.map(transaction => (
+          <div key={transaction.id} className={`transaction-item ${getTransactionType(transaction.amount)}`}>
+            <div className="transaction-main" onClick={() => toggleDetails(transaction.id)}>
+              <div className="transaction-info">
+                <div className="description">
+                  <span className="type">{transaction.transaction_type}</span>
+                  <span className="desc">{transaction.description}</span>
+                </div>
+                <div className="date-time">
+                  <span className="date">{formatDate(transaction.created_at)}</span>
+                  <span className="time">{formatTime(transaction.created_at)}</span>
+                </div>
+              </div>
+
+              <div className="transaction-amount">
+                <span className={`amount ${getTransactionType(transaction.amount)}`}>
+                  {transaction.amount >= 0 ? '+' : '-'}{formatCurrency(transaction.amount)}
+                </span>
+                <span className="balance">Bal: {formatCurrency(transaction.balance_after)}</span>
+              </div>
+
+              <div className="expand-icon">
+                <span className={showDetails[transaction.id] ? 'expanded' : ''}></span>
+              </div>
+            </div>
+
+            {showDetails[transaction.id] && (
+              <div className="transaction-details">
+                <div className="details-grid">
+                  <div className="detail-item">
+                    <span className="label">Reference:</span>
+                    <span className="value">{transaction.reference_number}</span>
+                  </div>
+                  <div className="detail-item">
+                    <span className="label">Status:</span>
+                    <span className={`status ${transaction.status?.toLowerCase()}`}>
+                      {transaction.status}
+                    </span>
+                  </div>
+                  {transaction.from_account && (
+                    <div className="detail-item">
+                      <span className="label">From:</span>
+                      <span className="value">{transaction.from_account}</span>
+                    </div>
+                  )}
+                  {transaction.to_account && (
+                    <div className="detail-item">
+                      <span className="label">To:</span>
+                      <span className="value">{transaction.to_account}</span>
+                    </div>
+                  )}
+                  {transaction.category && (
+                    <div className="detail-item">
+                      <span className="label">Category:</span>
+                      <span className="value">{transaction.category}</span>
+                    </div>
+                  )}
+                  {transaction.notes && (
+                    <div className="detail-item">
+                      <span className="label">Notes:</span>
+                      <span className="value">{transaction.notes}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {transactions.length === 0 && (
+        <div className="no-transactions">
+          <p>No recent transactions found.</p>
+        </div>
+      )}
+
+      <div className="statement-footer">
+        <p className="disclaimer">
+          This mini statement shows the last {transactions.length} transactions.
+          For a complete statement, please visit your nearest branch or download from online banking.
+        </p>
+      </div>
+    </div>
   );
 };
 

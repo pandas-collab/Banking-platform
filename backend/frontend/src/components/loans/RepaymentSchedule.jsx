@@ -1,70 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { useSelector } from 'react-redux';
-import {
-  Box,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-  Chip,
-  Button,
-  Alert
-} from '@mui/material';
+import React, { useEffect } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { fetchRepaymentSchedule, clearRepaymentSchedule } from '../../store/slices/loanSlice';
 
 const RepaymentSchedule = ({ loanId }) => {
-  const loan = useSelector(state =>
-    state.loans.loans.find(l => l.id === loanId)
-  );
-  const [schedule, setSchedule] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const dispatch = useDispatch();
+  const { repaymentSchedule, loading, error } = useSelector(state => state.loans);
 
   useEffect(() => {
-    if (loan) {
-      generateSchedule(loan);
+    if (loanId) {
+      dispatch(fetchRepaymentSchedule(loanId));
     }
-  }, [loan]);
 
-  const generateSchedule = (loanData) => {
-    setLoading(true);
-    try {
-      const { principal, interest_rate, term_months } = loanData;
-      const monthlyRate = interest_rate / 100 / 12;
-      const monthlyPayment = principal * (monthlyRate * Math.pow(1 + monthlyRate, term_months)) /
-                            (Math.pow(1 + monthlyRate, term_months) - 1);
-
-      let remainingBalance = principal;
-      const scheduleData = [];
-
-      for (let month = 1; month <= term_months; month++) {
-        const interestPayment = remainingBalance * monthlyRate;
-        const principalPayment = monthlyPayment - interestPayment;
-        remainingBalance = Math.max(0, remainingBalance - principalPayment);
-
-        const dueDate = new Date();
-        dueDate.setMonth(dueDate.getMonth() + month);
-
-        scheduleData.push({
-          installment: month,
-          due_date: dueDate.toISOString().split('T')[0],
-          principal_amount: principalPayment,
-          interest_amount: interestPayment,
-          total_amount: monthlyPayment,
-          remaining_balance: remainingBalance,
-          status: month <= 3 ? 'paid' : 'pending' // Mock some payments as paid
-        });
-      }
-
-      setSchedule(scheduleData);
-    } catch (error) {
-      console.error('Error generating schedule:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      dispatch(clearRepaymentSchedule());
+    };
+  }, [dispatch, loanId]);
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-US', {
@@ -73,114 +23,157 @@ const RepaymentSchedule = ({ loanId }) => {
     }).format(amount);
   };
 
-  const getStatusChip = (status, dueDate) => {
-    const today = new Date();
-    const due = new Date(dueDate);
-
-    if (status === 'paid') {
-      return <Chip label="Paid" color="success" size="small" />;
-    }
-    if (due < today) {
-      return <Chip label="Overdue" color="error" size="small" />;
-    }
-    if (due.getTime() - today.getTime() <= 7 * 24 * 60 * 60 * 1000) {
-      return <Chip label="Due Soon" color="warning" size="small" />;
-    }
-    return <Chip label="Pending" color="default" size="small" />;
+  const formatDate = (dateString) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
   };
 
-  const handleMakePayment = (installment) => {
-    // This would typically open a payment dialog or redirect to payment page
-    console.log('Make payment for installment:', installment);
+  const getStatusColor = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'paid': return 'green';
+      case 'overdue': return 'red';
+      case 'pending': return 'orange';
+      default: return 'gray';
+    }
   };
-
-  if (!loan) {
-    return (
-      <Alert severity="info">
-        No loan selected. Please select a loan to view the repayment schedule.
-      </Alert>
-    );
-  }
 
   if (loading) {
     return (
-      <Box sx={{ p: 2 }}>
-        <Typography>Loading repayment schedule...</Typography>
-      </Box>
+      <div className="repayment-schedule loading">
+        <div className="spinner"></div>
+        <p>Loading repayment schedule...</p>
+      </div>
     );
   }
 
+  if (error) {
+    return (
+      <div className="repayment-schedule error">
+        <div className="alert alert-error">
+          <p>Error loading repayment schedule: {error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!repaymentSchedule) {
+    return (
+      <div className="repayment-schedule">
+        <p>No repayment schedule available.</p>
+      </div>
+    );
+  }
+
+  const { loan_details, schedule } = repaymentSchedule;
+
   return (
-    <Box sx={{ p: 2 }}>
-      <Typography variant="h5" gutterBottom>
-        Repayment Schedule
-      </Typography>
+    <div className="repayment-schedule">
+      <div className="schedule-header">
+        <h3>Repayment Schedule</h3>
 
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="body1">
-          <strong>Loan Amount:</strong> {formatCurrency(loan.principal)}
-        </Typography>
-        <Typography variant="body1">
-          <strong>Interest Rate:</strong> {loan.interest_rate}% per annum
-        </Typography>
-        <Typography variant="body1">
-          <strong>Loan Term:</strong> {loan.term_months} months
-        </Typography>
-      </Box>
+        {loan_details && (
+          <div className="loan-summary">
+            <div className="summary-grid">
+              <div className="summary-item">
+                <span className="label">Loan Amount:</span>
+                <span className="value">{formatCurrency(loan_details.principal_amount)}</span>
+              </div>
+              <div className="summary-item">
+                <span className="label">Interest Rate:</span>
+                <span className="value">{loan_details.interest_rate}%</span>
+              </div>
+              <div className="summary-item">
+                <span className="label">Term:</span>
+                <span className="value">{loan_details.term_months} months</span>
+              </div>
+              <div className="summary-item">
+                <span className="label">Monthly Payment:</span>
+                <span className="value">{formatCurrency(loan_details.monthly_payment)}</span>
+              </div>
+              <div className="summary-item">
+                <span className="label">Total Interest:</span>
+                <span className="value">{formatCurrency(loan_details.total_interest)}</span>
+              </div>
+              <div className="summary-item">
+                <span className="label">Total Amount:</span>
+                <span className="value">{formatCurrency(loan_details.total_amount)}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
-      <Paper>
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Installment</TableCell>
-                <TableCell>Due Date</TableCell>
-                <TableCell align="right">Principal</TableCell>
-                <TableCell align="right">Interest</TableCell>
-                <TableCell align="right">Total Amount</TableCell>
-                <TableCell align="right">Remaining Balance</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Action</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {schedule.map((payment) => (
-                <TableRow key={payment.installment}>
-                  <TableCell>{payment.installment}</TableCell>
-                  <TableCell>{payment.due_date}</TableCell>
-                  <TableCell align="right">
-                    {formatCurrency(payment.principal_amount)}
-                  </TableCell>
-                  <TableCell align="right">
-                    {formatCurrency(payment.interest_amount)}
-                  </TableCell>
-                  <TableCell align="right">
-                    {formatCurrency(payment.total_amount)}
-                  </TableCell>
-                  <TableCell align="right">
-                    {formatCurrency(payment.remaining_balance)}
-                  </TableCell>
-                  <TableCell>
-                    {getStatusChip(payment.status, payment.due_date)}
-                  </TableCell>
-                  <TableCell>
-                    {payment.status !== 'paid' && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleMakePayment(payment.installment)}
-                      >
-                        Pay Now
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-    </Box>
+      <div className="schedule-table-container">
+        <table className="schedule-table">
+          <thead>
+            <tr>
+              <th>Payment #</th>
+              <th>Due Date</th>
+              <th>Payment Amount</th>
+              <th>Principal</th>
+              <th>Interest</th>
+              <th>Remaining Balance</th>
+              <th>Status</th>
+              <th>Paid Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {schedule.map((payment, index) => (
+              <tr key={payment.id || index} className={payment.status?.toLowerCase()}>
+                <td>{payment.payment_number}</td>
+                <td>{formatDate(payment.due_date)}</td>
+                <td className="amount">{formatCurrency(payment.payment_amount)}</td>
+                <td className="amount">{formatCurrency(payment.principal_amount)}</td>
+                <td className="amount">{formatCurrency(payment.interest_amount)}</td>
+                <td className="amount">{formatCurrency(payment.remaining_balance)}</td>
+                <td>
+                  <span className={`status-badge ${getStatusColor(payment.status)}`}>
+                    {payment.status}
+                  </span>
+                </td>
+                <td>
+                  {payment.paid_date ? formatDate(payment.paid_date) : '-'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="schedule-footer">
+        <div className="summary-totals">
+          <div className="total-item">
+            <span>Total Payments Made:</span>
+            <strong>
+              {schedule.filter(p => p.status === 'PAID').length} of {schedule.length}
+            </strong>
+          </div>
+          <div className="total-item">
+            <span>Amount Paid:</span>
+            <strong>
+              {formatCurrency(
+                schedule
+                  .filter(p => p.status === 'PAID')
+                  .reduce((sum, p) => sum + p.payment_amount, 0)
+              )}
+            </strong>
+          </div>
+          <div className="total-item">
+            <span>Remaining Amount:</span>
+            <strong>
+              {formatCurrency(
+                schedule
+                  .filter(p => p.status !== 'PAID')
+                  .reduce((sum, p) => sum + p.payment_amount, 0)
+              )}
+            </strong>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 };
 

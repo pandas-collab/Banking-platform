@@ -1,52 +1,55 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Card,
-  CardContent,
-  Typography,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  TextField,
-  MenuItem,
-  Box,
-  Chip,
-  Pagination,
-  CircularProgress,
-  Alert
-} from '@mui/material';
 
-const AuditLogs = ({ logs, onFetchLogs, loading, error, totalPages }) => {
+const AuditLogs = () => {
+  const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [filters, setFilters] = useState({
     action: '',
-    userId: '',
-    startDate: '',
-    endDate: '',
-    page: 1
+    user_id: '',
+    start_date: '',
+    end_date: '',
+    page: 1,
+    limit: 50
   });
 
   useEffect(() => {
-    if (onFetchLogs) {
-      onFetchLogs(filters);
-    }
-  }, [filters, onFetchLogs]);
+    fetchAuditLogs();
+  }, [filters]);
 
-  const handleFilterChange = (event) => {
-    const { name, value } = event.target;
-    setFilters(prev => ({
-      ...prev,
-      [name]: value,
-      page: 1 // Reset to first page when filtering
-    }));
+  const fetchAuditLogs = async () => {
+    try {
+      setLoading(true);
+      const queryParams = new URLSearchParams();
+
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value) queryParams.append(key, value);
+      });
+
+      const response = await fetch(`/api/v1/admin/audit-logs?${queryParams}`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch audit logs');
+      }
+
+      const data = await response.json();
+      setLogs(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handlePageChange = (event, newPage) => {
+  const handleFilterChange = (key, value) => {
     setFilters(prev => ({
       ...prev,
-      page: newPage
+      [key]: value,
+      page: 1 // Reset to first page when filters change
     }));
   };
 
@@ -56,176 +59,161 @@ const AuditLogs = ({ logs, onFetchLogs, loading, error, totalPages }) => {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
-      minute: '2-digit',
+      minute: '2-digit'
     });
   };
 
-  const getActionChip = (action) => {
-    const actionConfig = {
-      CREATE: { label: 'Create', color: 'success' },
-      UPDATE: { label: 'Update', color: 'warning' },
-      DELETE: { label: 'Delete', color: 'error' },
-      LOGIN: { label: 'Login', color: 'info' },
-      LOGOUT: { label: 'Logout', color: 'default' },
-      TRANSFER: { label: 'Transfer', color: 'primary' },
-      DEPOSIT: { label: 'Deposit', color: 'success' },
-      WITHDRAWAL: { label: 'Withdrawal', color: 'warning' }
-    };
-
-    const config = actionConfig[action] || { label: action, color: 'default' };
-    return <Chip label={config.label} color={config.color} size="small" />;
+  const getActionColor = (action) => {
+    switch (action?.toLowerCase()) {
+      case 'create': return 'green';
+      case 'update': return 'blue';
+      case 'delete': return 'red';
+      case 'login': return 'purple';
+      case 'logout': return 'gray';
+      default: return 'orange';
+    }
   };
 
-  const actionTypes = [
-    { value: '', label: 'All Actions' },
-    { value: 'CREATE', label: 'Create' },
-    { value: 'UPDATE', label: 'Update' },
-    { value: 'DELETE', label: 'Delete' },
-    { value: 'LOGIN', label: 'Login' },
-    { value: 'LOGOUT', label: 'Logout' },
-    { value: 'TRANSFER', label: 'Transfer' },
-    { value: 'DEPOSIT', label: 'Deposit' },
-    { value: 'WITHDRAWAL', label: 'Withdrawal' }
-  ];
+  const getSeverityColor = (severity) => {
+    switch (severity?.toLowerCase()) {
+      case 'high': return 'red';
+      case 'medium': return 'orange';
+      case 'low': return 'green';
+      default: return 'blue';
+    }
+  };
+
+  if (loading && logs.length === 0) {
+    return (
+      <div className="audit-logs loading">
+        <div className="spinner"></div>
+        <p>Loading audit logs...</p>
+      </div>
+    );
+  }
 
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h5" component="h2" gutterBottom>
-          Audit Logs
-        </Typography>
+    <div className="audit-logs">
+      <div className="header">
+        <h2>Audit Logs</h2>
+        <div className="filters">
+          <div className="filter-group">
+            <label>Action:</label>
+            <select
+              value={filters.action}
+              onChange={(e) => handleFilterChange('action', e.target.value)}
+            >
+              <option value="">All Actions</option>
+              <option value="CREATE">Create</option>
+              <option value="UPDATE">Update</option>
+              <option value="DELETE">Delete</option>
+              <option value="LOGIN">Login</option>
+              <option value="LOGOUT">Logout</option>
+              <option value="TRANSFER">Transfer</option>
+              <option value="WITHDRAW">Withdraw</option>
+              <option value="DEPOSIT">Deposit</option>
+            </select>
+          </div>
 
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          <div className="filter-group">
+            <label>Start Date:</label>
+            <input
+              type="date"
+              value={filters.start_date}
+              onChange={(e) => handleFilterChange('start_date', e.target.value)}
+            />
+          </div>
 
-        <Box display="flex" gap={2} mb={3} flexWrap="wrap">
-          <TextField
-            select
-            label="Action Type"
-            name="action"
-            value={filters.action}
-            onChange={handleFilterChange}
-            sx={{ minWidth: 150 }}
-            size="small"
-          >
-            {actionTypes.map((option) => (
-              <MenuItem key={option.value} value={option.value}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </TextField>
+          <div className="filter-group">
+            <label>End Date:</label>
+            <input
+              type="date"
+              value={filters.end_date}
+              onChange={(e) => handleFilterChange('end_date', e.target.value)}
+            />
+          </div>
 
-          <TextField
-            label="User ID"
-            name="userId"
-            value={filters.userId}
-            onChange={handleFilterChange}
-            sx={{ minWidth: 150 }}
-            size="small"
-          />
+          <div className="filter-group">
+            <label>User ID:</label>
+            <input
+              type="text"
+              value={filters.user_id}
+              onChange={(e) => handleFilterChange('user_id', e.target.value)}
+              placeholder="Enter user ID"
+            />
+          </div>
+        </div>
+      </div>
 
-          <TextField
-            label="Start Date"
-            name="startDate"
-            type="date"
-            value={filters.startDate}
-            onChange={handleFilterChange}
-            InputLabelProps={{ shrink: true }}
-            size="small"
-          />
+      {error && (
+        <div className="alert alert-error">
+          <p>Error: {error}</p>
+          <button onClick={fetchAuditLogs} className="btn btn-primary">Retry</button>
+        </div>
+      )}
 
-          <TextField
-            label="End Date"
-            name="endDate"
-            type="date"
-            value={filters.endDate}
-            onChange={handleFilterChange}
-            InputLabelProps={{ shrink: true }}
-            size="small"
-          />
-        </Box>
+      <div className="logs-container">
+        {logs.map(log => (
+          <div key={log.id} className="log-entry">
+            <div className="log-header">
+              <div className="log-info">
+                <span className={`action-badge ${getActionColor(log.action)}`}>
+                  {log.action}
+                </span>
+                <span className="timestamp">
+                  {formatDate(log.created_at)}
+                </span>
+                {log.severity && (
+                  <span className={`severity-badge ${getSeverityColor(log.severity)}`}>
+                    {log.severity}
+                  </span>
+                )}
+              </div>
+              <div className="user-info">
+                <span className="user-id">User: {log.user_id}</span>
+                {log.ip_address && (
+                  <span className="ip-address">IP: {log.ip_address}</span>
+                )}
+              </div>
+            </div>
 
-        {loading ? (
-          <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}>
-            <CircularProgress />
-          </Box>
-        ) : (
-          <>
-            <TableContainer component={Paper}>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Timestamp</TableCell>
-                    <TableCell>User</TableCell>
-                    <TableCell>Action</TableCell>
-                    <TableCell>Resource</TableCell>
-                    <TableCell>IP Address</TableCell>
-                    <TableCell>Details</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {logs?.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell>{formatDate(log.timestamp)}</TableCell>
-                      <TableCell>
-                        <Box>
-                          <Typography variant="body2" fontWeight="bold">
-                            {log.userName || 'Unknown'}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            ID: {log.userId}
-                          </Typography>
-                        </Box>
-                      </TableCell>
-                      <TableCell>{getActionChip(log.action)}</TableCell>
-                      <TableCell>
-                        <Typography variant="body2">
-                          {log.resourceType}
-                        </Typography>
-                        {log.resourceId && (
-                          <Typography variant="caption" color="text.secondary">
-                            ID: {log.resourceId}
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" fontFamily="monospace">
-                          {log.ipAddress}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" sx={{ maxWidth: 200 }}>
-                          {log.details || 'No details'}
-                        </Typography>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <div className="log-content">
+              <div className="description">
+                {log.description}
+              </div>
 
-            {(!logs || logs.length === 0) && (
-              <Box textAlign="center" py={4}>
-                <Typography variant="body2" color="text.secondary">
-                  No audit logs found
-                </Typography>
-              </Box>
-            )}
+              {log.details && (
+                <div className="details">
+                  <details>
+                    <summary>View Details</summary>
+                    <pre>{JSON.stringify(log.details, null, 2)}</pre>
+                  </details>
+                </div>
+              )}
 
-            {totalPages > 1 && (
-              <Box display="flex" justifyContent="center" mt={3}>
-                <Pagination
-                  count={totalPages}
-                  page={filters.page}
-                  onChange={handlePageChange}
-                  color="primary"
-                />
-              </Box>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-};
+              <div className="log-metadata">
+                {log.resource_type && (
+                  <span className="metadata-item">
+                    Resource: {log.resource_type}
+                  </span>
+                )}
+                {log.resource_id && (
+                  <span className="metadata-item">
+                    ID: {log.resource_id}
+                  </span>
+                )}
+                {log.session_id && (
+                  <span className="metadata-item">
+                    Session: {log.session_id.slice(0, 8)}...
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
 
-export default AuditLogs;
+      {logs.length === 0 && !loading && (
+        <div className="no-logs">
+          <p>No
+echo 'Fix completed successfully'

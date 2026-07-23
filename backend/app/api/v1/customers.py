@@ -1,7 +1,6 @@
 """
 Customer Profile and KYC Management API Endpoints
 """
-from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 from app.core.database import get_db

@@ -1,35 +1,29 @@
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Button,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Alert,
-  Box
-} from '@mui/material';
-import { createAccount } from '../../store/slices/accountSlice';
+import { createAccount, clearError } from '../../store/slices/accountSlice';
 
-const CreateAccount = ({ open, onClose }) => {
+const CreateAccount = ({ onClose, onSuccess }) => {
   const dispatch = useDispatch();
-  const { loading, error } = useSelector(state => state.accounts);
+  const { createLoading, error } = useSelector(state => state.accounts);
 
   const [formData, setFormData] = useState({
-    account_type: '',
+    account_type: 'SAVINGS',
     initial_deposit: '',
     currency: 'USD'
   });
 
+  const [errors, setErrors] = useState({});
+
   const accountTypes = [
-    { value: 'savings', label: 'Savings Account' },
-    { value: 'checking', label: 'Checking Account' },
-    { value: 'business', label: 'Business Account' }
+    { value: 'SAVINGS', label: 'Savings Account' },
+    { value: 'CHECKING', label: 'Checking Account' },
+    { value: 'BUSINESS', label: 'Business Account' }
+  ];
+
+  const currencies = [
+    { value: 'USD', label: 'US Dollar' },
+    { value: 'EUR', label: 'Euro' },
+    { value: 'GBP', label: 'British Pound' }
   ];
 
   const handleChange = (e) => {
@@ -38,103 +32,158 @@ const CreateAccount = ({ open, onClose }) => {
       ...prev,
       [name]: value
     }));
+
+    // Clear field error when user starts typing
+    if (errors[name]) {
+      setErrors(prev => ({
+        ...prev,
+        [name]: ''
+      }));
+    }
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!formData.account_type) {
+      newErrors.account_type = 'Account type is required';
+    }
+
+    if (!formData.initial_deposit) {
+      newErrors.initial_deposit = 'Initial deposit is required';
+    } else if (parseFloat(formData.initial_deposit) < 0) {
+      newErrors.initial_deposit = 'Initial deposit must be positive';
+    } else if (parseFloat(formData.initial_deposit) < 10) {
+      newErrors.initial_deposit = 'Minimum initial deposit is $10';
+    }
+
+    if (!formData.currency) {
+      newErrors.currency = 'Currency is required';
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!formData.account_type) {
+    if (!validateForm()) {
       return;
     }
 
     try {
-      const accountData = {
-        account_type: formData.account_type,
-        initial_deposit: parseFloat(formData.initial_deposit) || 0,
-        currency: formData.currency
-      };
+      const result = await dispatch(createAccount({
+        ...formData,
+        initial_deposit: parseFloat(formData.initial_deposit)
+      })).unwrap();
 
-      await dispatch(createAccount(accountData)).unwrap();
+      if (onSuccess) {
+        onSuccess(result);
+      }
 
-      setFormData({
-        account_type: '',
-        initial_deposit: '',
-        currency: 'USD'
-      });
-      onClose();
+      if (onClose) {
+        onClose();
+      }
     } catch (err) {
       console.error('Failed to create account:', err);
     }
   };
 
+  const handleCancel = () => {
+    dispatch(clearError());
+    if (onClose) {
+      onClose();
+    }
+  };
+
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Create New Account</DialogTitle>
-      <form onSubmit={handleSubmit}>
-        <DialogContent>
-          {error && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {error}
-            </Alert>
-          )}
+    <div className="create-account-modal">
+      <div className="modal-content">
+        <div className="modal-header">
+          <h2>Create New Account</h2>
+          <button className="close-button" onClick={handleCancel}>&times;</button>
+        </div>
 
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <FormControl fullWidth required>
-              <InputLabel>Account Type</InputLabel>
-              <Select
-                name="account_type"
-                value={formData.account_type}
-                onChange={handleChange}
-                label="Account Type"
-              >
-                {accountTypes.map(type => (
-                  <MenuItem key={type.value} value={type.value}>
-                    {type.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+        <form onSubmit={handleSubmit} className="create-account-form">
+          <div className="form-group">
+            <label htmlFor="account_type">Account Type *</label>
+            <select
+              id="account_type"
+              name="account_type"
+              value={formData.account_type}
+              onChange={handleChange}
+              className={errors.account_type ? 'error' : ''}
+            >
+              {accountTypes.map(type => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+            {errors.account_type && <span className="error-message">{errors.account_type}</span>}
+          </div>
 
-            <TextField
-              name="initial_deposit"
-              label="Initial Deposit"
+          <div className="form-group">
+            <label htmlFor="currency">Currency *</label>
+            <select
+              id="currency"
+              name="currency"
+              value={formData.currency}
+              onChange={handleChange}
+              className={errors.currency ? 'error' : ''}
+            >
+              {currencies.map(currency => (
+                <option key={currency.value} value={currency.value}>
+                  {currency.label}
+                </option>
+              ))}
+            </select>
+            {errors.currency && <span className="error-message">{errors.currency}</span>}
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="initial_deposit">Initial Deposit *</label>
+            <input
               type="number"
+              id="initial_deposit"
+              name="initial_deposit"
               value={formData.initial_deposit}
               onChange={handleChange}
-              inputProps={{ min: 0, step: 0.01 }}
-              fullWidth
+              placeholder="Enter amount"
+              min="0"
+              step="0.01"
+              className={errors.initial_deposit ? 'error' : ''}
             />
+            {errors.initial_deposit && <span className="error-message">{errors.initial_deposit}</span>}
+          </div>
 
-            <FormControl fullWidth>
-              <InputLabel>Currency</InputLabel>
-              <Select
-                name="currency"
-                value={formData.currency}
-                onChange={handleChange}
-                label="Currency"
-              >
-                <MenuItem value="USD">USD</MenuItem>
-                <MenuItem value="EUR">EUR</MenuItem>
-                <MenuItem value="GBP">GBP</MenuItem>
-              </Select>
-            </FormControl>
-          </Box>
-        </DialogContent>
+          {error && (
+            <div className="alert alert-error">
+              {error}
+            </div>
+          )}
 
-        <DialogActions>
-          <Button onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={loading || !formData.account_type}
-          >
-            {loading ? 'Creating...' : 'Create Account'}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
+          <div className="form-actions">
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="btn btn-secondary"
+              disabled={createLoading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={createLoading}
+            >
+              {createLoading ? 'Creating...' : 'Create Account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 };
 

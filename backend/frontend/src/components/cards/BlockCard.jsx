@@ -1,156 +1,191 @@
-import React, { useState } from 'react';
-import { useDispatch } from 'react-redux';
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  Typography,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  TextField,
-  Alert,
-  Box
-} from '@mui/material';
-import { blockCard } from '../../store/slices/cardSlice';
+import React, { useState, useEffect } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { fetchCards, blockCard, unblockCard, clearError } from '../../store/slices/cardSlice';
 
-const BlockCard = ({ open, onClose, card }) => {
+const BlockCard = () => {
   const dispatch = useDispatch();
-  const [reason, setReason] = useState('');
-  const [customReason, setCustomReason] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const { cards, loading, blockLoading, error } = useSelector(state => state.cards);
+
+  const [selectedCard, setSelectedCard] = useState('');
+  const [blockReason, setBlockReason] = useState('');
+  const [showBlockModal, setShowBlockModal] = useState(false);
+  const [cardToBlock, setCardToBlock] = useState(null);
+
+  useEffect(() => {
+    dispatch(fetchCards());
+  }, [dispatch]);
 
   const blockReasons = [
-    { value: 'lost', label: 'Card Lost' },
-    { value: 'stolen', label: 'Card Stolen' },
-    { value: 'damaged', label: 'Card Damaged' },
-    { value: 'suspicious', label: 'Suspicious Activity' },
-    { value: 'customer_request', label: 'Customer Request' },
-    { value: 'other', label: 'Other' }
+    { value: 'LOST', label: 'Lost Card' },
+    { value: 'STOLEN', label: 'Stolen Card' },
+    { value: 'COMPROMISED', label: 'Security Compromised' },
+    { value: 'SUSPICIOUS_ACTIVITY', label: 'Suspicious Activity' },
+    { value: 'USER_REQUEST', label: 'User Request' },
+    { value: 'OTHER', label: 'Other' }
   ];
 
-  const handleBlock = async () => {
-    if (!reason) {
-      setError('Please select a reason for blocking the card');
-      return;
-    }
+  const handleBlockCard = (card) => {
+    setCardToBlock(card);
+    setShowBlockModal(true);
+  };
 
-    if (reason === 'other' && !customReason.trim()) {
-      setError('Please provide a custom reason');
-      return;
-    }
+  const confirmBlockCard = async () => {
+    if (!cardToBlock || !blockReason) return;
 
     try {
-      setLoading(true);
-      setError('');
+      await dispatch(blockCard({
+        cardId: cardToBlock.id,
+        reason: blockReason
+      })).unwrap();
 
-      const blockData = {
-        card_id: card.id,
-        reason: reason === 'other' ? customReason : reason,
-        blocked_by: 'customer' // or 'admin' depending on context
-      };
-
-      await dispatch(blockCard(blockData)).unwrap();
-
-      onClose();
-      setReason('');
-      setCustomReason('');
+      setShowBlockModal(false);
+      setCardToBlock(null);
+      setBlockReason('');
     } catch (err) {
-      setError(err.message || 'Failed to block card');
-    } finally {
-      setLoading(false);
+      console.error('Failed to block card:', err);
     }
   };
 
-  const handleClose = () => {
-    if (!loading) {
-      onClose();
-      setReason('');
-      setCustomReason('');
-      setError('');
+  const handleUnblockCard = async (cardId) => {
+    try {
+      await dispatch(unblockCard(cardId)).unwrap();
+    } catch (err) {
+      console.error('Failed to unblock card:', err);
     }
   };
+
+  const formatCardNumber = (cardNumber) => {
+    if (!cardNumber) return '';
+    return cardNumber.replace(/(\d{4})(\d{4})(\d{4})(\d{4})/, '**** **** **** $4');
+  };
+
+  const getStatusColor = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'active': return 'green';
+      case 'blocked': return 'red';
+      case 'suspended': return 'orange';
+      default: return 'gray';
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="block-card loading">
+        <div className="spinner"></div>
+        <p>Loading cards...</p>
+      </div>
+    );
+  }
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Block Card</DialogTitle>
-      <DialogContent>
+    <div className="block-card">
+      <div className="header">
+        <h2>Card Management</h2>
         {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <div className="alert alert-error">
             {error}
-          </Alert>
+            <button onClick={() => dispatch(clearError())} className="close-btn">&times;</button>
+          </div>
         )}
+      </div>
 
-        {card && (
-          <Box sx={{ mb: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Card Details
-            </Typography>
-            <Typography variant="body2" color="textSecondary">
-              Card Number: ****-****-****-{card.last_four_digits}
-            </Typography>
-            <Typography variant="body2" color="textSecondary">
-              Card Type: {card.card_type}
-            </Typography>
-            <Typography variant="body2" color="textSecondary">
-              Status: {card.status}
-            </Typography>
-          </Box>
-        )}
+      <div className="cards-grid">
+        {cards.map(card => (
+          <div key={card.id} className="card-item">
+            <div className="card-visual">
+              <div className={`card-status ${getStatusColor(card.status)}`}>
+                {card.status}
+              </div>
+              <div className="card-number">
+                {formatCardNumber(card.card_number)}
+              </div>
+              <div className="card-details">
+                <div className="card-type">{card.card_type}</div>
+                <div className="card-holder">{card.card_holder_name}</div>
+                <div className="expiry">Expires: {card.expiry_date}</div>
+              </div>
+            </div>
 
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          <Typography variant="body2">
-            <strong>Warning:</strong> Blocking this card will prevent all transactions.
-            This action cannot be easily reversed and may require issuing a new card.
-          </Typography>
-        </Alert>
+            <div className="card-actions">
+              {card.status === 'ACTIVE' ? (
+                <button
+                  onClick={() => handleBlockCard(card)}
+                  className="btn btn-danger"
+                  disabled={blockLoading}
+                >
+                  {blockLoading ? 'Blocking...' : 'Block Card'}
+                </button>
+              ) : card.status === 'BLOCKED' ? (
+                <button
+                  onClick={() => handleUnblockCard(card.id)}
+                  className="btn btn-success"
+                  disabled={blockLoading}
+                >
+                  {blockLoading ? 'Unblocking...' : 'Unblock Card'}
+                </button>
+              ) : (
+                <span className="status-message">Card is {card.status.toLowerCase()}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
 
-        <FormControl fullWidth sx={{ mb: 2 }}>
-          <InputLabel>Reason for Blocking</InputLabel>
-          <Select
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            label="Reason for Blocking"
-          >
-            {blockReasons.map((reasonOption) => (
-              <MenuItem key={reasonOption.value} value={reasonOption.value}>
-                {reasonOption.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+      {cards.length === 0 && (
+        <div className="no-cards">
+          <p>No cards found. Apply for a card to get started.</p>
+        </div>
+      )}
 
-        {reason === 'other' && (
-          <TextField
-            fullWidth
-            label="Custom Reason"
-            value={customReason}
-            onChange={(e) => setCustomReason(e.target.value)}
-            multiline
-            rows={3}
-            placeholder="Please specify the reason for blocking this card"
-          />
-        )}
-      </DialogContent>
+      {showBlockModal && (
+        <div className="modal-overlay">
+          <div className="modal">
+            <div className="modal-header">
+              <h3>Block Card</h3>
+              <button onClick={() => setShowBlockModal(false)} className="close-btn">&times;</button>
+            </div>
 
-      <DialogActions>
-        <Button onClick={handleClose} disabled={loading}>
-          Cancel
-        </Button>
-        <Button
-          onClick={handleBlock}
-          variant="contained"
-          color="error"
-          disabled={loading || !reason}
-        >
-          {loading ? 'Blocking...' : 'Block Card'}
-        </Button>
-      </DialogActions>
-    </Dialog>
+            <div className="modal-body">
+              <p>You are about to block card: <strong>{formatCardNumber(cardToBlock?.card_number)}</strong></p>
+
+              <div className="form-group">
+                <label htmlFor="blockReason">Reason for blocking:</label>
+                <select
+                  id="blockReason"
+                  value={blockReason}
+                  onChange={(e) => setBlockReason(e.target.value)}
+                  required
+                >
+                  <option value="">Select a reason</option>
+                  {blockReasons.map(reason => (
+                    <option key={reason.value} value={reason.value}>
+                      {reason.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button
+                onClick={() => setShowBlockModal(false)}
+                className="btn btn-secondary"
+                disabled={blockLoading}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmBlockCard}
+                className="btn btn-danger"
+                disabled={blockLoading || !blockReason}
+              >
+                {blockLoading ? 'Blocking...' : 'Block Card'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 

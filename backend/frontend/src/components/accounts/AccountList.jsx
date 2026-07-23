@@ -1,101 +1,127 @@
-import React from 'react';
-import {
-  Card,
-  CardContent,
-  Typography,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemButton,
-  Chip,
-  Box,
-  Divider,
-  CircularProgress
-} from '@mui/material';
+import React, { useEffect, useState } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { fetchAccounts, selectAccount, clearError } from '../../store/slices/accountSlice';
+import CreateAccount from './CreateAccount';
 
-const AccountList = ({ accounts, onAccountSelect, selectedAccountId, loading }) => {
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount || 0);
+const AccountList = ({ onAccountSelect }) => {
+  const dispatch = useDispatch();
+  const { accounts, loading, error } = useSelector(state => state.accounts);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  useEffect(() => {
+    dispatch(fetchAccounts());
+  }, [dispatch]);
+
+  const handleAccountClick = (account) => {
+    dispatch(selectAccount(account));
+    if (onAccountSelect) {
+      onAccountSelect(account);
+    }
   };
 
-  const getStatusChip = (status) => {
-    const statusConfig = {
-      active: { label: 'Active', color: 'success' },
-      inactive: { label: 'Inactive', color: 'default' },
-      suspended: { label: 'Suspended', color: 'error' },
-      closed: { label: 'Closed', color: 'error' }
-    };
+  const formatCurrency = (amount, currency = 'USD') => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency
+    }).format(amount);
+  };
 
-    const config = statusConfig[status] || statusConfig.active;
-    return <Chip label={config.label} color={config.color} size="small" />;
+  const getStatusColor = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'active': return 'green';
+      case 'inactive': return 'orange';
+      case 'closed': return 'red';
+      case 'frozen': return 'blue';
+      default: return 'gray';
+    }
+  };
+
+  const handleCreateSuccess = () => {
+    dispatch(fetchAccounts());
   };
 
   if (loading) {
     return (
-      <Card>
-        <CardContent>
-          <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}>
-            <CircularProgress />
-          </Box>
-        </CardContent>
-      </Card>
+      <div className="account-list loading">
+        <div className="spinner"></div>
+        <p>Loading accounts...</p>
+      </div>
     );
   }
 
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h5" component="h2" gutterBottom>
-          Your Accounts
-        </Typography>
+    <div className="account-list">
+      <div className="list-header">
+        <h2>My Accounts</h2>
+        <button
+          className="btn btn-primary"
+          onClick={() => setShowCreateModal(true)}
+        >
+          Create Account
+        </button>
+      </div>
 
-        {(!accounts || accounts.length === 0) ? (
-          <Typography variant="body2" color="text.secondary">
-            No accounts found
-          </Typography>
-        ) : (
-          <List>
-            {accounts.map((account, index) => (
-              <React.Fragment key={account.id}>
-                <ListItem disablePadding>
-                  <ListItemButton
-                    onClick={() => onAccountSelect(account)}
-                    selected={selectedAccountId === account.id}
-                  >
-                    <ListItemText
-                      primary={
-                        <Box display="flex" justifyContent="space-between" alignItems="center">
-                          <Typography variant="body1" fontWeight="bold">
-                            {account.name || 'Unnamed Account'}
-                          </Typography>
-                          <Typography variant="h6" color="primary">
-                            {formatCurrency(account.balance)}
-                          </Typography>
-                        </Box>
-                      }
-                      secondary={
-                        <Box display="flex" justifyContent="space-between" alignItems="center" mt={1}>
-                          <Box>
-                            <Typography variant="body2" color="text.secondary">
-                              {account.accountType}  {account.accountNumber}
-                            </Typography>
-                          </Box>
-                          {getStatusChip(account.status)}
-                        </Box>
-                      }
-                    />
-                  </ListItemButton>
-                </ListItem>
-                {index < accounts.length - 1 && <Divider />}
-              </React.Fragment>
-            ))}
-          </List>
-        )}
-      </CardContent>
-    </Card>
+      {error && (
+        <div className="alert alert-error">
+          <p>{error}</p>
+          <button onClick={() => dispatch(clearError())} className="close-btn">&times;</button>
+        </div>
+      )}
+
+      <div className="accounts-grid">
+        {accounts.map(account => (
+          <div
+            key={account.id}
+            className="account-card"
+            onClick={() => handleAccountClick(account)}
+          >
+            <div className="card-header">
+              <div className="account-type">{account.account_type}</div>
+              <div className={`status ${getStatusColor(account.status)}`}>
+                {account.status}
+              </div>
+            </div>
+
+            <div className="account-number">
+              {account.account_number}
+            </div>
+
+            <div className="balance">
+              <span className="label">Available Balance</span>
+              <span className="amount">
+                {formatCurrency(account.balance, account.currency)}
+              </span>
+            </div>
+
+            <div className="card-footer">
+              <span className="currency">{account.currency}</span>
+              <span className="created-date">
+                Opened: {new Date(account.created_at).toLocaleDateString()}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {accounts.length === 0 && !loading && (
+        <div className="no-accounts">
+          <p>No accounts found. Create your first account to get started.</p>
+          <button
+            className="btn btn-primary"
+            onClick={() => setShowCreateModal(true)}
+          >
+            Create Account
+          </button>
+        </div>
+      )}
+
+      {showCreateModal && (
+        <CreateAccount
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={handleCreateSuccess}
+        />
+      )}
+    </div>
   );
 };
 
