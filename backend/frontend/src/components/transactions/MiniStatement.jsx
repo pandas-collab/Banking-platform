@@ -1,164 +1,144 @@
 import React, { useState, useEffect } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
 import {
-  Box,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Typography,
+  List,
+  ListItem,
+  ListItemText,
+  Divider,
+  Box,
   Chip,
-  FormControl,
-  Select,
-  MenuItem,
-  InputLabel,
-  Alert
+  IconButton
 } from '@mui/material';
-import { fetchTransactions } from '../../store/slices/transactionSlice';
+import { Refresh } from '@mui/icons-material';
+import { formatCurrency, formatDate } from '../../utils/formatters';
 
-const MiniStatement = ({ accountId, limit = 10 }) => {
-  const dispatch = useDispatch();
-  const { transactions, loading, error } = useSelector(state => state.transactions);
-  const [selectedPeriod, setSelectedPeriod] = useState('7');
+const MiniStatement = ({ accountId }) => {
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (accountId) {
-      dispatch(fetchTransactions({ accountId, limit, period: selectedPeriod }));
+      fetchTransactions();
     }
-  }, [dispatch, accountId, limit, selectedPeriod]);
+  }, [accountId]);
 
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(Math.abs(amount));
+  const fetchTransactions = async () => {
+    setLoading(true);
+    try {
+      // Mock transaction data
+      const mockTransactions = [
+        {
+          id: 1,
+          type: 'debit',
+          amount: 50.00,
+          description: 'ATM Withdrawal',
+          date: new Date().toISOString(),
+          balance: 1450.00
+        },
+        {
+          id: 2,
+          type: 'credit',
+          amount: 2500.00,
+          description: 'Salary Deposit',
+          date: new Date(Date.now() - 86400000).toISOString(),
+          balance: 1500.00
+        },
+        {
+          id: 3,
+          type: 'debit',
+          amount: 25.99,
+          description: 'Online Purchase',
+          date: new Date(Date.now() - 172800000).toISOString(),
+          balance: -1000.00
+        },
+        {
+          id: 4,
+          type: 'debit',
+          amount: 100.00,
+          description: 'Transfer to Savings',
+          date: new Date(Date.now() - 259200000).toISOString(),
+          balance: -974.01
+        },
+        {
+          id: 5,
+          type: 'credit',
+          amount: 15.50,
+          description: 'Cashback Reward',
+          date: new Date(Date.now() - 345600000).toISOString(),
+          balance: -874.01
+        }
+      ];
+      setTransactions(mockTransactions);
+    } catch (error) {
+      console.error('Failed to fetch transactions:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const getTransactionTypeChip = (type) => {
-    const typeConfig = {
-      credit: { label: 'Credit', color: 'success' },
-      debit: { label: 'Debit', color: 'error' },
-      transfer: { label: 'Transfer', color: 'info' },
-      fee: { label: 'Fee', color: 'warning' }
-    };
-
-    const config = typeConfig[type] || { label: type, color: 'default' };
-    return <Chip label={config.label} color={config.color} size="small" />;
+  const getTransactionColor = (type) => {
+    return type === 'credit' ? 'success' : 'error';
   };
 
-  const getAmountDisplay = (transaction) => {
-    const isCredit = transaction.type === 'credit' || transaction.amount > 0;
-    return (
-      <Box sx={{
-        color: isCredit ? 'success.main' : 'error.main',
-        fontWeight: 'medium'
-      }}>
-        {isCredit ? '+' : '-'}{formatCurrency(transaction.amount)}
-      </Box>
-    );
+  const getTransactionSign = (type) => {
+    return type === 'credit' ? '+' : '-';
   };
-
-  if (loading) {
-    return (
-      <Box sx={{ p: 2 }}>
-        <Typography>Loading transactions...</Typography>
-      </Box>
-    );
-  }
-
-  if (error) {
-    return (
-      <Alert severity="error" sx={{ m: 2 }}>
-        {error}
-      </Alert>
-    );
-  }
 
   return (
-    <Box>
+    <Paper sx={{ p: 2, height: 400, overflow: 'auto' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">
-          Mini Statement
-        </Typography>
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>Period</InputLabel>
-          <Select
-            value={selectedPeriod}
-            onChange={(e) => setSelectedPeriod(e.target.value)}
-            label="Period"
-          >
-            <MenuItem value="7">Last 7 days</MenuItem>
-            <MenuItem value="30">Last 30 days</MenuItem>
-            <MenuItem value="90">Last 3 months</MenuItem>
-          </Select>
-        </FormControl>
+        <Typography variant="h6">Mini Statement</Typography>
+        <IconButton onClick={fetchTransactions} disabled={loading}>
+          <Refresh />
+        </IconButton>
       </Box>
 
-      <Paper>
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Date</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell align="right">Amount</TableCell>
-                <TableCell align="right">Balance</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {transactions.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} align="center">
-                    <Typography color="textSecondary">
-                      No transactions found for the selected period
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                transactions.slice(0, limit).map((transaction) => (
-                  <TableRow key={transaction.id}>
-                    <TableCell>
-                      {new Date(transaction.created_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2">
+      {!accountId ? (
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mt: 4 }}>
+          Select an account to view transactions
+        </Typography>
+      ) : transactions.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mt: 4 }}>
+          No recent transactions
+        </Typography>
+      ) : (
+        <List dense>
+          {transactions.map((transaction, index) => (
+            <React.Fragment key={transaction.id}>
+              <ListItem sx={{ px: 0 }}>
+                <ListItemText
+                  primary={
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
                         {transaction.description}
                       </Typography>
-                      {transaction.reference && (
-                        <Typography variant="caption" color="textSecondary">
-                          Ref: {transaction.reference}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {getTransactionTypeChip(transaction.type)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {getAmountDisplay(transaction)}
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatCurrency(transaction.running_balance || 0)}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
-
-      {transactions.length > limit && (
-        <Box sx={{ p: 2, textAlign: 'center' }}>
-          <Typography variant="body2" color="textSecondary">
-            Showing {limit} of {transactions.length} transactions
-          </Typography>
-        </Box>
+                      <Chip
+                        label={`${getTransactionSign(transaction.type)}${formatCurrency(transaction.amount)}`}
+                        color={getTransactionColor(transaction.type)}
+                        size="small"
+                        sx={{ minWidth: 80 }}
+                      />
+                    </Box>
+                  }
+                  secondary={
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
+                      <Typography variant="caption" color="text.secondary">
+                        {formatDate(transaction.date)}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Balance: {formatCurrency(transaction.balance)}
+                      </Typography>
+                    </Box>
+                  }
+                />
+              </ListItem>
+              {index < transactions.length - 1 && <Divider />}
+            </React.Fragment>
+          ))}
+        </List>
       )}
-    </Box>
+    </Paper>
   );
 };
 

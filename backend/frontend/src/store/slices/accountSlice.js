@@ -1,62 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-
-const initialState = {
-  accounts: [],
-  currentAccount: null,
-  loading: false,
-  error: null
-};
+import accountService from '../../services/accountService';
 
 export const fetchAccounts = createAsyncThunk(
   'accounts/fetchAccounts',
   async (_, { rejectWithValue }) => {
     try {
-      // Mock API call - replace with actual API
-      const mockAccounts = [
-        {
-          id: 1,
-          account_number: '1234567890',
-          account_type: 'savings',
-          balance: 5000.00,
-          available_balance: 4800.00,
-          status: 'active',
-          created_at: '2023-01-15'
-        },
-        {
-          id: 2,
-          account_number: '0987654321',
-          account_type: 'checking',
-          balance: 1200.50,
-          available_balance: 1200.50,
-          status: 'active',
-          created_at: '2023-02-20'
-        }
-      ];
-
-      return mockAccounts;
-    } catch (error) {
-      return rejectWithValue(error.message);
-    }
-  }
-);
-
-export const createAccount = createAsyncThunk(
-  'accounts/createAccount',
-  async (accountData, { rejectWithValue }) => {
-    try {
-      // Mock API call - replace with actual API
-      const newAccount = {
-        id: Date.now(),
-        account_number: Math.random().toString().substr(2, 10),
-        account_type: accountData.account_type,
-        balance: accountData.initial_deposit || 0,
-        available_balance: accountData.initial_deposit || 0,
-        currency: accountData.currency || 'USD',
-        status: 'active',
-        created_at: new Date().toISOString()
-      };
-
-      return newAccount;
+      return await accountService.getAccounts();
     } catch (error) {
       return rejectWithValue(error.message);
     }
@@ -67,19 +16,18 @@ export const fetchAccountById = createAsyncThunk(
   'accounts/fetchAccountById',
   async (accountId, { rejectWithValue }) => {
     try {
-      // Mock API call - replace with actual API
-      const mockAccount = {
-        id: accountId,
-        account_number: '1234567890',
-        account_type: 'savings',
-        balance: 5000.00,
-        available_balance: 4800.00,
-        status: 'active',
-        created_at: '2023-01-15',
-        last_transaction_date: '2023-12-15'
-      };
+      return await accountService.getAccountById(accountId);
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
 
-      return mockAccount;
+export const createAccount = createAsyncThunk(
+  'accounts/createAccount',
+  async (accountData, { rejectWithValue }) => {
+    try {
+      return await accountService.createAccount(accountData);
     } catch (error) {
       return rejectWithValue(error.message);
     }
@@ -90,19 +38,43 @@ export const updateAccount = createAsyncThunk(
   'accounts/updateAccount',
   async ({ accountId, updateData }, { rejectWithValue }) => {
     try {
-      // Mock API call - replace with actual API
-      const updatedAccount = {
-        id: accountId,
-        ...updateData,
-        updated_at: new Date().toISOString()
-      };
-
-      return updatedAccount;
+      return await accountService.updateAccount(accountId, updateData);
     } catch (error) {
       return rejectWithValue(error.message);
     }
   }
 );
+
+export const deleteAccount = createAsyncThunk(
+  'accounts/deleteAccount',
+  async (accountId, { rejectWithValue }) => {
+    try {
+      await accountService.deleteAccount(accountId);
+      return accountId;
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+export const transfer = createAsyncThunk(
+  'accounts/transfer',
+  async (transferData, { rejectWithValue }) => {
+    try {
+      return await accountService.transfer(transferData);
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+const initialState = {
+  accounts: [],
+  currentAccount: null,
+  loading: false,
+  error: null,
+  transferStatus: 'idle'
+};
 
 const accountSlice = createSlice({
   name: 'accounts',
@@ -111,28 +83,18 @@ const accountSlice = createSlice({
     clearError: (state) => {
       state.error = null;
     },
-    setCurrentAccount: (state, action) => {
-      state.currentAccount = action.payload;
-    },
     clearCurrentAccount: (state) => {
       state.currentAccount = null;
     },
-    updateAccountBalance: (state, action) => {
-      const { accountId, newBalance } = action.payload;
-      const account = state.accounts.find(acc => acc.id === accountId);
-      if (account) {
-        account.balance = newBalance;
-        account.available_balance = newBalance;
-      }
-      if (state.currentAccount && state.currentAccount.id === accountId) {
-        state.currentAccount.balance = newBalance;
-        state.currentAccount.available_balance = newBalance;
-      }
+    setCurrentAccount: (state, action) => {
+      state.currentAccount = action.payload;
+    },
+    resetTransferStatus: (state) => {
+      state.transferStatus = 'idle';
     }
   },
   extraReducers: (builder) => {
     builder
-      // Fetch accounts
       .addCase(fetchAccounts.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -145,8 +107,18 @@ const accountSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-
-      // Create account
+      .addCase(fetchAccountById.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchAccountById.fulfilled, (state, action) => {
+        state.loading = false;
+        state.currentAccount = action.payload;
+      })
+      .addCase(fetchAccountById.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
       .addCase(createAccount.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -159,58 +131,34 @@ const accountSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-
-      // Fetch account by ID
-      .addCase(fetchAccountById.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
-      .addCase(fetchAccountById.fulfilled, (state, action) => {
-        state.loading = false;
-        state.currentAccount = action.payload;
-
-        // Update in accounts list if it exists
+      .addCase(updateAccount.fulfilled, (state, action) => {
         const index = state.accounts.findIndex(acc => acc.id === action.payload.id);
         if (index !== -1) {
           state.accounts[index] = action.payload;
         }
+        if (state.currentAccount && state.currentAccount.id === action.payload.id) {
+          state.currentAccount = action.payload;
+        }
       })
-      .addCase(fetchAccountById.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload;
+      .addCase(deleteAccount.fulfilled, (state, action) => {
+        state.accounts = state.accounts.filter(acc => acc.id !== action.payload);
+        if (state.currentAccount && state.currentAccount.id === action.payload) {
+          state.currentAccount = null;
+        }
       })
-
-      // Update account
-      .addCase(updateAccount.pending, (state) => {
-        state.loading = true;
+      .addCase(transfer.pending, (state) => {
+        state.transferStatus = 'pending';
         state.error = null;
       })
-      .addCase(updateAccount.fulfilled, (state, action) => {
-        state.loading = false;
-
-        // Update in accounts list
-        const index = state.accounts.findIndex(acc => acc.id === action.payload.id);
-        if (index !== -1) {
-          state.accounts[index] = { ...state.accounts[index], ...action.payload };
-        }
-
-        // Update current account if it's the same
-        if (state.currentAccount && state.currentAccount.id === action.payload.id) {
-          state.currentAccount = { ...state.currentAccount, ...action.payload };
-        }
+      .addCase(transfer.fulfilled, (state) => {
+        state.transferStatus = 'fulfilled';
       })
-      .addCase(updateAccount.rejected, (state, action) => {
-        state.loading = false;
+      .addCase(transfer.rejected, (state, action) => {
+        state.transferStatus = 'rejected';
         state.error = action.payload;
       });
   }
 });
 
-export const {
-  clearError,
-  setCurrentAccount,
-  clearCurrentAccount,
-  updateAccountBalance
-} = accountSlice.actions;
-
+export const { clearError, clearCurrentAccount, setCurrentAccount, resetTransferStatus } = accountSlice.actions;
 export default accountSlice.reducer;

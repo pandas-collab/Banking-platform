@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
 import {
   Dialog,
   DialogTitle,
@@ -7,68 +6,80 @@ import {
   DialogActions,
   TextField,
   Button,
-  Select,
-  MenuItem,
   FormControl,
   InputLabel,
-  Alert,
-  Box
+  Select,
+  MenuItem,
+  Box,
+  Alert
 } from '@mui/material';
+import { useDispatch } from 'react-redux';
 import { createAccount } from '../../store/slices/accountSlice';
 
 const CreateAccount = ({ open, onClose }) => {
   const dispatch = useDispatch();
-  const { loading, error } = useSelector(state => state.accounts);
-
   const [formData, setFormData] = useState({
-    account_type: '',
-    initial_deposit: '',
+    accountType: '',
+    initialDeposit: '',
     currency: 'USD'
   });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const accountTypes = [
-    { value: 'savings', label: 'Savings Account' },
-    { value: 'checking', label: 'Checking Account' },
-    { value: 'business', label: 'Business Account' }
-  ];
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const handleChange = (event) => {
+    const { name, value } = event.target;
     setFormData(prev => ({
       ...prev,
       [name]: value
     }));
+    if (error) setError('');
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (!formData.account_type) {
-      return;
-    }
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
 
     try {
-      const accountData = {
-        account_type: formData.account_type,
-        initial_deposit: parseFloat(formData.initial_deposit) || 0,
-        currency: formData.currency
-      };
+      if (!formData.accountType) {
+        throw new Error('Please select an account type');
+      }
 
-      await dispatch(createAccount(accountData)).unwrap();
+      if (parseFloat(formData.initialDeposit) < 0) {
+        throw new Error('Initial deposit must be positive');
+      }
+
+      await dispatch(createAccount({
+        account_type: formData.accountType,
+        initial_deposit: parseFloat(formData.initialDeposit) || 0,
+        currency: formData.currency
+      })).unwrap();
 
       setFormData({
-        account_type: '',
-        initial_deposit: '',
+        accountType: '',
+        initialDeposit: '',
         currency: 'USD'
       });
       onClose();
     } catch (err) {
-      console.error('Failed to create account:', err);
+      setError(err.message || 'Failed to create account');
+    } finally {
+      setLoading(false);
     }
   };
 
+  const handleClose = () => {
+    setFormData({
+      accountType: '',
+      initialDeposit: '',
+      currency: 'USD'
+    });
+    setError('');
+    onClose();
+  };
+
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
       <DialogTitle>Create New Account</DialogTitle>
       <form onSubmit={handleSubmit}>
         <DialogContent>
@@ -77,32 +88,29 @@ const CreateAccount = ({ open, onClose }) => {
               {error}
             </Alert>
           )}
-
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <FormControl fullWidth required>
               <InputLabel>Account Type</InputLabel>
               <Select
-                name="account_type"
-                value={formData.account_type}
+                name="accountType"
+                value={formData.accountType}
                 onChange={handleChange}
                 label="Account Type"
               >
-                {accountTypes.map(type => (
-                  <MenuItem key={type.value} value={type.value}>
-                    {type.label}
-                  </MenuItem>
-                ))}
+                <MenuItem value="savings">Savings Account</MenuItem>
+                <MenuItem value="checking">Checking Account</MenuItem>
+                <MenuItem value="business">Business Account</MenuItem>
               </Select>
             </FormControl>
 
             <TextField
-              name="initial_deposit"
+              name="initialDeposit"
               label="Initial Deposit"
               type="number"
-              value={formData.initial_deposit}
+              value={formData.initialDeposit}
               onChange={handleChange}
-              inputProps={{ min: 0, step: 0.01 }}
               fullWidth
+              inputProps={{ min: 0, step: 0.01 }}
             />
 
             <FormControl fullWidth>
@@ -120,16 +128,11 @@ const CreateAccount = ({ open, onClose }) => {
             </FormControl>
           </Box>
         </DialogContent>
-
         <DialogActions>
-          <Button onClick={onClose} disabled={loading}>
+          <Button onClick={handleClose} disabled={loading}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={loading || !formData.account_type}
-          >
+          <Button type="submit" variant="contained" disabled={loading}>
             {loading ? 'Creating...' : 'Create Account'}
           </Button>
         </DialogActions>

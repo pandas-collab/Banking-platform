@@ -1,6 +1,4 @@
-"""${message}
-
-Revision ID: ${up_revision}
+"""Revision ID: ${up_revision}
 Revises: ${down_revision | comma,n}
 Create Date: ${create_date}
 
@@ -19,10 +17,8 @@ depends_on: Union[str, Sequence[str], None] = ${repr(depends_on)}
 
 
 def upgrade() -> None:
-    """Apply migration changes."""
     ${upgrades if upgrades else "pass"}
 
 
 def downgrade() -> None:
-    """Revert migration changes."""
     ${downgrades if downgrades else "pass"}

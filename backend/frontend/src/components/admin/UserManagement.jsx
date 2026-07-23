@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Box,
   Paper,
   Table,
   TableBody,
@@ -9,185 +8,232 @@ import {
   TableHead,
   TableRow,
   Button,
-  IconButton,
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions,
   TextField,
+  DialogActions,
   Chip,
+  Box,
   Typography,
-  Alert
+  IconButton
 } from '@mui/material';
-import { Edit, Block, CheckCircle } from '@mui/icons-material';
+import { Edit, Delete, Add } from '@mui/icons-material';
 
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [openDialog, setOpenDialog] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [formData, setFormData] = useState({
+    email: '',
+    firstName: '',
+    lastName: '',
+    role: 'user',
+    status: 'active'
+  });
 
   useEffect(() => {
     fetchUsers();
   }, []);
 
   const fetchUsers = async () => {
-    setLoading(true);
     try {
       // Simulate API call
       const mockUsers = [
         {
           id: 1,
-          email: 'user1@example.com',
-          full_name: 'John Doe',
-          is_active: true,
-          is_verified: true,
-          created_at: '2023-01-15'
+          email: 'john.doe@example.com',
+          firstName: 'John',
+          lastName: 'Doe',
+          role: 'user',
+          status: 'active',
+          createdAt: '2024-01-15'
         },
         {
           id: 2,
-          email: 'user2@example.com',
-          full_name: 'Jane Smith',
-          is_active: false,
-          is_verified: true,
-          created_at: '2023-02-20'
+          email: 'admin@example.com',
+          firstName: 'Admin',
+          lastName: 'User',
+          role: 'admin',
+          status: 'active',
+          createdAt: '2024-01-10'
         }
       ];
       setUsers(mockUsers);
-    } catch (err) {
-      setError('Failed to fetch users');
-    } finally {
-      setLoading(false);
+    } catch (error) {
+      console.error('Failed to fetch users:', error);
     }
   };
 
-  const handleEditUser = (user) => {
-    setSelectedUser(user);
-    setOpenDialog(true);
-  };
-
-  const handleToggleUserStatus = async (userId, currentStatus) => {
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     try {
-      setUsers(prev => prev.map(user =>
-        user.id === userId
-          ? { ...user, is_active: !currentStatus }
-          : user
-      ));
-    } catch (err) {
-      setError('Failed to update user status');
+      if (editingUser) {
+        // Update user
+        setUsers(prev => prev.map(user =>
+          user.id === editingUser.id
+            ? { ...user, ...formData }
+            : user
+        ));
+      } else {
+        // Create user
+        const newUser = {
+          id: Date.now(),
+          ...formData,
+          createdAt: new Date().toISOString().split('T')[0]
+        };
+        setUsers(prev => [...prev, newUser]);
+      }
+      handleClose();
+    } catch (error) {
+      console.error('Failed to save user:', error);
     }
   };
 
-  const handleSaveUser = async () => {
-    try {
-      setUsers(prev => prev.map(user =>
-        user.id === selectedUser.id ? selectedUser : user
-      ));
-      setOpenDialog(false);
-      setSelectedUser(null);
-    } catch (err) {
-      setError('Failed to update user');
+  const handleEdit = (user) => {
+    setEditingUser(user);
+    setFormData({
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      role: user.role,
+      status: user.status
+    });
+    setOpen(true);
+  };
+
+  const handleDelete = async (userId) => {
+    if (window.confirm('Are you sure you want to delete this user?')) {
+      setUsers(prev => prev.filter(user => user.id !== userId));
     }
   };
 
-  const getStatusChip = (user) => {
-    if (!user.is_verified) {
-      return <Chip label="Unverified" color="warning" size="small" />;
+  const handleClose = () => {
+    setOpen(false);
+    setEditingUser(null);
+    setFormData({
+      email: '',
+      firstName: '',
+      lastName: '',
+      role: 'user',
+      status: 'active'
+    });
+  };
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'active':
+        return 'success';
+      case 'inactive':
+        return 'default';
+      case 'suspended':
+        return 'error';
+      default:
+        return 'default';
     }
-    if (!user.is_active) {
-      return <Chip label="Inactive" color="error" size="small" />;
-    }
-    return <Chip label="Active" color="success" size="small" />;
   };
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h4" gutterBottom>
-        User Management
-      </Typography>
+    <Paper sx={{ p: 3 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
+        <Typography variant="h5">User Management</Typography>
+        <Button
+          variant="contained"
+          startIcon={<Add />}
+          onClick={() => setOpen(true)}
+        >
+          Add User
+        </Button>
+      </Box>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
-
-      <Paper sx={{ mt: 2 }}>
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>ID</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Full Name</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Created</TableCell>
-                <TableCell>Actions</TableCell>
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>Name</TableCell>
+              <TableCell>Email</TableCell>
+              <TableCell>Role</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Created</TableCell>
+              <TableCell align="right">Actions</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {users.map((user) => (
+              <TableRow key={user.id}>
+                <TableCell>
+                  {user.firstName} {user.lastName}
+                </TableCell>
+                <TableCell>{user.email}</TableCell>
+                <TableCell>
+                  <Chip
+                    label={user.role}
+                    size="small"
+                    color={user.role === 'admin' ? 'primary' : 'default'}
+                  />
+                </TableCell>
+                <TableCell>
+                  <Chip
+                    label={user.status}
+                    size="small"
+                    color={getStatusColor(user.status)}
+                  />
+                </TableCell>
+                <TableCell>{user.createdAt}</TableCell>
+                <TableCell align="right">
+                  <IconButton onClick={() => handleEdit(user)}>
+                    <Edit />
+                  </IconButton>
+                  <IconButton onClick={() => handleDelete(user.id)}>
+                    <Delete />
+                  </IconButton>
+                </TableCell>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {users.map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell>{user.id}</TableCell>
-                  <TableCell>{user.email}</TableCell>
-                  <TableCell>{user.full_name}</TableCell>
-                  <TableCell>{getStatusChip(user)}</TableCell>
-                  <TableCell>{user.created_at}</TableCell>
-                  <TableCell>
-                    <IconButton
-                      onClick={() => handleEditUser(user)}
-                      size="small"
-                    >
-                      <Edit />
-                    </IconButton>
-                    <IconButton
-                      onClick={() => handleToggleUserStatus(user.id, user.is_active)}
-                      size="small"
-                      color={user.is_active ? "error" : "success"}
-                    >
-                      {user.is_active ? <Block /> : <CheckCircle />}
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
-      <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Edit User</DialogTitle>
-        <DialogContent>
-          {selectedUser && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+      <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          {editingUser ? 'Edit User' : 'Add New User'}
+        </DialogTitle>
+        <form onSubmit={handleSubmit}>
+          <DialogContent>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+              <TextField
+                label="First Name"
+                value={formData.firstName}
+                onChange={(e) => setFormData(prev => ({ ...prev, firstName: e.target.value }))}
+                fullWidth
+                required
+              />
+              <TextField
+                label="Last Name"
+                value={formData.lastName}
+                onChange={(e) => setFormData(prev => ({ ...prev, lastName: e.target.value }))}
+                fullWidth
+                required
+              />
               <TextField
                 label="Email"
-                value={selectedUser.email}
-                onChange={(e) => setSelectedUser(prev => ({
-                  ...prev,
-                  email: e.target.value
-                }))}
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
                 fullWidth
-              />
-              <TextField
-                label="Full Name"
-                value={selectedUser.full_name}
-                onChange={(e) => setSelectedUser(prev => ({
-                  ...prev,
-                  full_name: e.target.value
-                }))}
-                fullWidth
+                required
               />
             </Box>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
-          <Button onClick={handleSaveUser} variant="contained">Save</Button>
-        </DialogActions>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleClose}>Cancel</Button>
+            <Button type="submit" variant="contained">
+              {editingUser ? 'Update' : 'Create'}
+            </Button>
+          </DialogActions>
+        </form>
       </Dialog>
-    </Box>
+    </Paper>
   );
 };
 

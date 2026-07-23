@@ -1,153 +1,169 @@
 import React, { useEffect } from 'react';
-import { Card, CardContent, Typography, Box, Divider, Chip, CircularProgress } from '@mui/material';
+import {
+  Paper,
+  Typography,
+  Box,
+  Grid,
+  Card,
+  CardContent,
+  Divider,
+  Chip
+} from '@mui/material';
+import { useParams } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { fetchAccountById } from '../../store/slices/accountSlice';
+import { formatCurrency, formatDate } from '../../utils/formatters';
+import BalanceCard from './BalanceCard';
+import MiniStatement from '../transactions/MiniStatement';
 
-const AccountDetails = ({ account, loading }) => {
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount || 0);
-  };
+const AccountDetails = () => {
+  const { accountId } = useParams();
+  const dispatch = useDispatch();
+  const { currentAccount, loading, error } = useSelector(state => state.accounts);
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  };
-
-  const getStatusChip = (status) => {
-    const statusConfig = {
-      active: { label: 'Active', color: 'success' },
-      inactive: { label: 'Inactive', color: 'default' },
-      suspended: { label: 'Suspended', color: 'error' },
-      closed: { label: 'Closed', color: 'error' }
-    };
-
-    const config = statusConfig[status] || statusConfig.active;
-    return <Chip label={config.label} color={config.color} size="small" />;
-  };
+  useEffect(() => {
+    if (accountId) {
+      dispatch(fetchAccountById(accountId));
+    }
+  }, [dispatch, accountId]);
 
   if (loading) {
     return (
-      <Card>
-        <CardContent>
-          <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}>
-            <CircularProgress />
-          </Box>
-        </CardContent>
-      </Card>
+      <Box sx={{ p: 3 }}>
+        <Typography>Loading account details...</Typography>
+      </Box>
     );
   }
 
-  if (!account) {
+  if (error) {
     return (
-      <Card>
-        <CardContent>
-          <Typography variant="body1" color="text.secondary">
-            No account selected
-          </Typography>
-        </CardContent>
-      </Card>
+      <Box sx={{ p: 3 }}>
+        <Typography color="error">Error: {error}</Typography>
+      </Box>
     );
   }
+
+  if (!currentAccount) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Typography>Account not found</Typography>
+      </Box>
+    );
+  }
+
+  const getAccountTypeColor = (type) => {
+    switch (type?.toLowerCase()) {
+      case 'savings':
+        return 'success';
+      case 'checking':
+        return 'primary';
+      case 'business':
+        return 'secondary';
+      default:
+        return 'default';
+    }
+  };
+
+  const getStatusColor = (status) => {
+    switch (status?.toLowerCase()) {
+      case 'active':
+        return 'success';
+      case 'inactive':
+        return 'default';
+      case 'suspended':
+        return 'error';
+      default:
+        return 'default';
+    }
+  };
 
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h5" component="h2" gutterBottom>
-          Account Details
-        </Typography>
+    <Box sx={{ p: 3 }}>
+      <Typography variant="h4" gutterBottom>
+        Account Details
+      </Typography>
 
-        <Box mb={2}>
-          <Typography variant="h6" color="primary">
-            {account.name || 'Unnamed Account'}
-          </Typography>
-          {getStatusChip(account.status)}
-        </Box>
+      <Grid container spacing={3}>
+        <Grid item xs={12} md={6}>
+          <BalanceCard account={currentAccount} />
+        </Grid>
 
-        <Divider sx={{ my: 2 }} />
-
-        <Box display="grid" gridTemplateColumns={{ xs: '1fr', md: '1fr 1fr' }} gap={2}>
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Account Number
-            </Typography>
-            <Typography variant="body1" fontWeight="bold">
-              {account.accountNumber}
-            </Typography>
-          </Box>
-
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Account Type
-            </Typography>
-            <Typography variant="body1" fontWeight="bold">
-              {account.accountType}
-            </Typography>
-          </Box>
-
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Current Balance
-            </Typography>
-            <Typography variant="h6" color="primary" fontWeight="bold">
-              {formatCurrency(account.balance)}
-            </Typography>
-          </Box>
-
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Available Balance
-            </Typography>
-            <Typography variant="h6" color="success.main" fontWeight="bold">
-              {formatCurrency(account.availableBalance || account.balance)}
-            </Typography>
-          </Box>
-
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Created Date
-            </Typography>
-            <Typography variant="body1">
-              {formatDate(account.createdAt)}
-            </Typography>
-          </Box>
-
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Last Updated
-            </Typography>
-            <Typography variant="body1">
-              {formatDate(account.updatedAt)}
-            </Typography>
-          </Box>
-
-          {account.interestRate && (
-            <Box>
-              <Typography variant="body2" color="text.secondary">
-                Interest Rate
+        <Grid item xs={12} md={6}>
+          <Card>
+            <CardContent>
+              <Typography variant="h6" gutterBottom>
+                Account Information
               </Typography>
-              <Typography variant="body1" fontWeight="bold">
-                {account.interestRate}%
-              </Typography>
-            </Box>
-          )}
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Account Number
+                </Typography>
+                <Typography variant="body1" sx={{ fontFamily: 'monospace' }}>
+                  {currentAccount.accountNumber || 'N/A'}
+                </Typography>
+              </Box>
 
-          {account.overdraftLimit && (
-            <Box>
-              <Typography variant="body2" color="text.secondary">
-                Overdraft Limit
-              </Typography>
-              <Typography variant="body1" fontWeight="bold">
-                {formatCurrency(account.overdraftLimit)}
-              </Typography>
-            </Box>
-          )}
-        </Box>
-      </CardContent>
-    </Card>
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Account Type
+                </Typography>
+                <Chip
+                  label={currentAccount.accountType || 'N/A'}
+                  color={getAccountTypeColor(currentAccount.accountType)}
+                  size="small"
+                  sx={{ mt: 0.5 }}
+                />
+              </Box>
+
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Status
+                </Typography>
+                <Chip
+                  label={currentAccount.status || 'N/A'}
+                  color={getStatusColor(currentAccount.status)}
+                  size="small"
+                  sx={{ mt: 0.5 }}
+                />
+              </Box>
+
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Currency
+                </Typography>
+                <Typography variant="body1">
+                  {currentAccount.currency || 'USD'}
+                </Typography>
+              </Box>
+
+              <Divider sx={{ my: 2 }} />
+
+              <Box sx={{ mb: 1 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Opened Date
+                </Typography>
+                <Typography variant="body1">
+                  {formatDate(currentAccount.createdAt)}
+                </Typography>
+              </Box>
+
+              <Box>
+                <Typography variant="body2" color="text.secondary">
+                  Last Updated
+                </Typography>
+                <Typography variant="body1">
+                  {formatDate(currentAccount.updatedAt)}
+                </Typography>
+              </Box>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12}>
+          <MiniStatement accountId={accountId} />
+        </Grid>
+      </Grid>
+    </Box>
   );
 };
 
