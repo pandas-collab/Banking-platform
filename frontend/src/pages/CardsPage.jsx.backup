@@ -1,0 +1,12 @@
+import React from 'react';
+
+const CardsPage = () => {
+  return (
+    <div>
+      <h1>CardsPage</h1>
+      <p>Component implementation coming soon...</p>
+    </div>
+  );
+};
+
+export default CardsPage;
